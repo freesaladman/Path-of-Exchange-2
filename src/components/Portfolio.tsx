@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ItemId } from "../analytics/market";
-import { bestRoute, valueHoldings } from "../analytics/portfolio";
+import { bestRoute, convertWhole, valueHoldings } from "../analytics/portfolio";
 import { api } from "../api";
 import { num, pct } from "../format";
 import { lookupNames, parseItemText } from "../itemText";
@@ -272,7 +272,7 @@ export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) 
                   <span className="muted">already there</span>
                 ) : (
                   <>
-                    {route.path.map((id) => nameOf(v.metaOf(id))).join(" → ")}: {num(route.rate * r.qty)} total
+                    {route.path.map((id) => nameOf(v.metaOf(id))).join(" → ")}: {num(convertWhole(route.edges, r.qty, settings.feePct))} total
                     {gain > 0 && <span className="good"> ({pct(gain)} vs direct)</span>}
                   </>
                 )}

@@ -160,8 +160,10 @@ describe("reach", () => {
     expect(plan.path[0]).toBe(C);
     expect(plan.path[plan.path.length - 1]).toBe(C);
     expect(plan.spend).toBe(10);
-    expect(plan.end).toBeCloseTo(12.5);
-    expect(plan.gainDiv).toBeCloseTo(2.5 / 25);
+    // Every hop rounds down to whole units, so the exact 12.5 comes out as 12.
+    expect(Number.isInteger(plan.end)).toBe(true);
+    expect(plan.end).toBe(12);
+    expect(plan.gainDiv).toBeCloseTo(2 / 25);
   });
 
   it("rejects a loop you can't afford one unit of the next step for", () => {

@@ -2,7 +2,8 @@
 // and whether your stack is big enough to make a flip.
 import type { Cycle } from "./arbitrage";
 import type { Flip } from "./flips";
-import { feeFactor, type ItemId } from "./market";
+import type { ItemId } from "./market";
+import { convertWhole } from "./portfolio";
 
 /** Share of a market's window volume you can realistically take without moving it. */
 export const MARKET_SHARE = 0.1;
@@ -13,7 +14,7 @@ export interface LoopPlan {
   start: ItemId;
   /** Units of `start` to put in. */
   spend: number;
-  /** Units of `start` you end with. */
+  /** Whole units of `start` you end with. */
   end: number;
   /** Profit in divines. */
   gainDiv: number;
@@ -24,8 +25,8 @@ export interface LoopPlan {
 /** A loop sized to the market instead of your stack, for loops through nothing you hold. */
 export function marketLoop(c: Cycle, values: Map<ItemId, number>): LoopPlan {
   const start = c.edges[0].from;
-  const spend = (c.bottleneck * MARKET_SHARE) / (values.get(start) || 1);
-  return { path: c.path, start, spend, end: spend * (1 + c.profit), gainDiv: c.profit * c.bottleneck * MARKET_SHARE, mine: false };
+  const spend = Math.max(1, Math.floor((c.bottleneck * MARKET_SHARE) / (values.get(start) || 1)));
+  return { path: c.path, start, spend, end: Math.max(spend, Math.floor(spend * (1 + c.profit))), gainDiv: c.profit * c.bottleneck * MARKET_SHARE, mine: false };
 }
 
 /**
@@ -35,7 +36,6 @@ export function marketLoop(c: Cycle, values: Map<ItemId, number>): LoopPlan {
  */
 export function planLoop(c: Cycle, held: Map<ItemId, number>, values: Map<ItemId, number>, feePct: number): LoopPlan | null {
   const hops = c.edges.length;
-  const keep = feeFactor(1, feePct);
   let best: LoopPlan | null = null;
   for (let k = 0; k < hops; k++) {
     const start = c.edges[k].from;
@@ -45,17 +45,10 @@ export function planLoop(c: Cycle, held: Map<ItemId, number>, values: Map<ItemId
     const cap = (c.bottleneck * MARKET_SHARE) / startValue;
     const spend = Math.floor(Math.min(have, cap));
     if (spend < 1) continue;
-    let amount = spend;
-    let ok = true;
-    for (let i = 0; i < hops; i++) {
-      amount *= c.edges[(k + i) % hops].mid * keep;
-      // Every step must yield at least one whole unit, or you can't place the trade.
-      if (amount < 1) {
-        ok = false;
-        break;
-      }
-    }
-    if (!ok) continue;
+    // Every trade gives whole units, so push the stack through hop by hop and round down.
+    const rotated = [...c.edges.slice(k), ...c.edges.slice(0, k)];
+    const amount = convertWhole(rotated, spend, feePct);
+    if (amount <= spend) continue;
     const gainDiv = (amount - spend) * startValue;
     if (!best || gainDiv > best.gainDiv) {
       const path = [...c.path.slice(k, -1), ...c.path.slice(0, k), start];
@@ -70,7 +63,7 @@ export interface FlipPlan {
   side: ItemId;
   other: ItemId;
   spend: number;
-  /** Units of `other` that buys at the mean rate. */
+  /** Whole units of `other` that buys at the mean rate. */
   buys: number;
   /** Expected profit in divines if you capture the flip's net swing. */
   gainDiv: number;
@@ -80,8 +73,8 @@ export interface FlipPlan {
 
 /** A flip sized to the market instead of your stack. */
 export function marketFlip(f: Flip, values: Map<ItemId, number>): FlipPlan {
-  const spend = (f.liquidity * MARKET_SHARE) / (values.get(f.pair.a) || 1);
-  return { side: f.pair.a, other: f.pair.b, spend, buys: spend * f.pair.mid, gainDiv: f.net * f.liquidity * MARKET_SHARE, mine: false };
+  const spend = Math.max(1, Math.floor((f.liquidity * MARKET_SHARE) / (values.get(f.pair.a) || 1)));
+  return { side: f.pair.a, other: f.pair.b, spend, buys: Math.max(1, Math.floor(spend * f.pair.mid)), gainDiv: f.net * f.liquidity * MARKET_SHARE, mine: false };
 }
 
 /** How you'd work a flip from your side of the pair, or null if your stack can't buy one unit. */
@@ -95,7 +88,7 @@ export function planFlip(f: Flip, held: Map<ItemId, number>, values: Map<ItemId,
     const sideValue = values.get(side) ?? 0;
     if (!have || !sideValue) continue;
     const spend = Math.floor(Math.min(have, (f.liquidity * MARKET_SHARE) / sideValue));
-    const buys = spend * rate;
+    const buys = Math.floor(spend * rate);
     if (buys < 1) continue;
     const gainDiv = spend * sideValue * f.net;
     if (!best || gainDiv > best.gainDiv) best = { side, other, spend, buys, gainDiv, mine: true };

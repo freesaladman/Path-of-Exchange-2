@@ -57,7 +57,7 @@ export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[];
               </td>
               <td className="r muted">{Math.round(f.activity * 100)}%</td>
               <td className="small">
-                {f.plan.mine ? "" : "Market: "}Spend {num(f.plan.spend)} {nameOf(v.metaOf(f.plan.side))} on ~{num(f.plan.buys)} {nameOf(v.metaOf(f.plan.other))}
+                {f.plan.mine ? "" : "Market: "}Spend {num(f.plan.spend)} {nameOf(v.metaOf(f.plan.side))} on {num(f.plan.buys)} {nameOf(v.metaOf(f.plan.other))}
               </td>
               <td className="r good">
                 <Money v={v} div={f.plan.gainDiv} />

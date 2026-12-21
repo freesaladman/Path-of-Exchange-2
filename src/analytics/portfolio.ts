@@ -44,6 +44,20 @@ export function bestRoute(
   return best;
 }
 
+/**
+ * What you actually end up with pushing a whole-unit stack through `edges`: every trade must
+ * give a whole number of units, so each hop is rounded down. Returns 0 if any hop yields less than one unit.
+ */
+export function convertWhole(edges: Edge[], amount: number, feePct: number): number {
+  const keep = 1 - feePct / 100;
+  let a = Math.floor(amount + 1e-9);
+  for (const e of edges) {
+    a = Math.floor(a * e.mid * keep + 1e-9);
+    if (a < 1) return 0;
+  }
+  return a;
+}
+
 export interface HoldingValue {
   meta: string;
   item: ItemId | undefined;
