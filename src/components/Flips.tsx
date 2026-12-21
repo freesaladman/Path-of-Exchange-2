@@ -1,12 +1,13 @@
 import type { Flip } from "../analytics/flips";
-import { pct, rateText } from "../format";
+import type { FlipPlan } from "../analytics/reach";
+import { num, pct, rateText } from "../format";
 import { Money } from "./Money";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 
-export function FlipList({ v, flips }: { v: MarketView; flips: Flip[] }) {
+export function FlipList({ v, flips }: { v: MarketView; flips: (Flip & { plan: FlipPlan })[] }) {
   if (v.hours < 2) return <p className="muted">Flips need a window of at least a few hours to measure price swings.</p>;
-  if (!flips.length) return <p className="muted">No pairs clear the filters in this window.</p>;
+  if (!flips.length) return <p className="muted">No flips your stacks can make clear the filters in this window.</p>;
   return (
     <table>
       <thead>
@@ -18,6 +19,8 @@ export function FlipList({ v, flips }: { v: MarketView; flips: Flip[] }) {
           <th className="r" title="Lowest to highest hourly price in the window, including drift">Range</th>
           <th className="r">Volume</th>
           <th className="r">Active</th>
+          <th title="From your side of the pair, capped at 10% of the market">You</th>
+          <th className="r">Your profit</th>
         </tr>
       </thead>
       <tbody>
@@ -39,6 +42,12 @@ export function FlipList({ v, flips }: { v: MarketView; flips: Flip[] }) {
                 <Money v={v} div={f.liquidity} />
               </td>
               <td className="r muted">{Math.round(f.activity * 100)}%</td>
+              <td className="small">
+                Spend {num(f.plan.spend)} {nameOf(v.metaOf(f.plan.side))} on ~{num(f.plan.buys)} {nameOf(v.metaOf(f.plan.other))}
+              </td>
+              <td className="r good">
+                <Money v={v} div={f.plan.gainDiv} />
+              </td>
             </tr>
           );
         })}
@@ -53,7 +62,7 @@ export function Flips({ v }: { v: MarketView }) {
     <section>
       <p className="muted">
         Pairs involving something you hold whose hourly price swings enough to buy low and sell back high on the same pair. "Buy at" places your A→B order when B is cheap;
-        "Sell at" places B→A when B is dear. Ranked by net swing x volume.
+        "Sell at" places B→A when B is dear. Only flips your stack can make, ranked by your expected profit.
       </p>
       <FlipList v={v} flips={v.flips} />
     </section>

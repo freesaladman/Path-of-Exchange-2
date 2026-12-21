@@ -1,11 +1,14 @@
 import type { Cycle } from "../analytics/arbitrage";
-import { pct, rateText } from "../format";
+import type { LoopPlan } from "../analytics/reach";
+import { num, pct, rateText } from "../format";
 import { Money } from "./Money";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 
-export function CycleList({ v, cycles }: { v: MarketView; cycles: Cycle[] }) {
-  if (!cycles.length) return <p className="muted">No loops clear the filters in this window. Try a longer window or a lower minimum volume.</p>;
+export function CycleList({ v, cycles }: { v: MarketView; cycles: (Cycle & { plan: LoopPlan })[] }) {
+  if (!cycles.length)
+    return <p className="muted">No loops you can start with what you hold clear the filters in this window. Try a longer window or a lower minimum volume.</p>;
+  const name = (id: number) => nameOf(v.metaOf(id));
   return (
     <table>
       <thead>
@@ -14,14 +17,20 @@ export function CycleList({ v, cycles }: { v: MarketView; cycles: Cycle[] }) {
           <th className="r">Profit</th>
           <th className="r" title="Same loop at the worst / best hourly price each hop saw in the window">Range</th>
           <th className="r" title="Smallest hop volume over the window">Bottleneck</th>
+          <th title="Starting from your own stock, capped at 10% of the thinnest market">You</th>
+          <th className="r">Your profit</th>
         </tr>
       </thead>
       <tbody>
-        {cycles.map((c) => (
+        {cycles.map((c) => {
+          // Show the loop from the item you start with.
+          const k = c.edges.findIndex((e) => e.from === c.plan.start);
+          const edges = [...c.edges.slice(k), ...c.edges.slice(0, k)];
+          return (
           <tr key={c.path.join(">")} className={c.suspect ? "suspect" : ""}>
             <td>
               <div className="path">
-                {c.path.map((id, i) => (
+                {c.plan.path.map((id, i) => (
                   <span key={i}>
                     {i > 0 && <span className="arrow">→</span>}
                     {nameOf(v.metaOf(id))}
@@ -29,7 +38,7 @@ export function CycleList({ v, cycles }: { v: MarketView; cycles: Cycle[] }) {
                 ))}
               </div>
               <div className="hops">
-                {c.edges.map((e, i) => (
+                {edges.map((e, i) => (
                   <span key={i}>{rateText(e.mid, nameOf(v.metaOf(e.from)), nameOf(v.metaOf(e.to)))}</span>
                 ))}
               </div>
@@ -42,8 +51,15 @@ export function CycleList({ v, cycles }: { v: MarketView; cycles: Cycle[] }) {
             <td className="r">
               <Money v={v} div={c.bottleneck} />
             </td>
+            <td className="small">
+              Put in {num(c.plan.spend)} {name(c.plan.start)}, get back {num(c.plan.end)}
+            </td>
+            <td className="r good">
+              <Money v={v} div={c.plan.gainDiv} />
+            </td>
           </tr>
-        ))}
+          );
+        })}
       </tbody>
     </table>
   );
@@ -54,7 +70,7 @@ export function Arbitrage({ v }: { v: MarketView }) {
   return (
     <section>
       <p className="muted">
-        Trade loops through at least one item you hold that come back with more than they started with, at the window mean price and after the per-hop fee. Ranked by profit x bottleneck volume.
+        Trade loops through at least one item you hold that come back with more than they started with, at the window mean price and after the per-hop fee. Only loops you can start with your own stock, ranked by your profit.
         Pairs priced far off the consensus (fat-finger fills, dumped markets) are dropped. Prices are hourly means, so treat these as leads to check on the exchange, not guaranteed fills.
       </p>
       <CycleList v={v} cycles={v.cycles} />

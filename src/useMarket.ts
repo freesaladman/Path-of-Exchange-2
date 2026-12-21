@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { findCycles, type Cycle } from "./analytics/arbitrage";
 import { findFlips, type Flip } from "./analytics/flips";
+import { planFlip, planLoop, type FlipPlan, type LoopPlan } from "./analytics/reach";
 import { buildMarket, toPair, withoutOutliers, type ItemId, type Market } from "./analytics/market";
 import { rankTrends, type Trend } from "./analytics/trends";
 import { itemLiquidity, valueAll } from "./analytics/valuation";
@@ -25,8 +26,10 @@ export interface MarketView {
   /** Divide a divine amount by this to show it in the selected base. */
   /** Exalted and Chaos in divines, for showing amounts in all three units. */
   rates: { ex: number; c: number };
-  cycles: Cycle[];
-  flips: Flip[];
+  /** Loops you can start from your own stock, ranked by your profit. */
+  cycles: (Cycle & { plan: LoopPlan })[];
+  /** Flips your stack can make, ranked by your profit. */
+  flips: (Flip & { plan: FlipPlan })[];
   trends: Trend[];
 }
 
@@ -39,7 +42,7 @@ export function windowRange(league: LeagueInfo, s: UiSettings): { from: number; 
 
 type Raw = Awaited<ReturnType<typeof load>>;
 
-export function useMarket(league: LeagueInfo | undefined, s: UiSettings, heldMetas: string[]) {
+export function useMarket(league: LeagueInfo | undefined, s: UiSettings, holdings: Record<string, number>) {
   const [raw, setRaw] = useState<Raw | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -64,10 +67,13 @@ export function useMarket(league: LeagueInfo | undefined, s: UiSettings, heldMet
   }, [name, from, to]);
 
   const { feePct, maxHops, minLiquidityDiv, minActivity } = s;
-  const heldKey = [...heldMetas].sort().join("|");
+  const heldKey = Object.entries(holdings)
+    .sort()
+    .map(([m, q]) => `${m}=${q}`)
+    .join("|");
   const view = useMemo(
-    () => (raw ? analyze(raw, { ...s, feePct, maxHops, minLiquidityDiv, minActivity }, heldMetas) : null),
-    // Only the analysis knobs and the set of held items matter here.
+    () => (raw ? analyze(raw, { ...s, feePct, maxHops, minLiquidityDiv, minActivity }, holdings) : null),
+    // Only the analysis knobs and what you hold matter here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [raw, feePct, maxHops, minLiquidityDiv, minActivity, heldKey],
   );
@@ -87,7 +93,7 @@ async function load(league: string, from: number, to: number) {
   return { from, to, hours, main, start, end };
 }
 
-function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings, heldMetas: string[]): MarketView | null {
+function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings, holdings: Record<string, number>): MarketView | null {
   const metaById = new Map<ItemId, string>(Object.entries(raw.main.items).map(([id, m]) => [Number(id), m]));
   const idByMeta = new Map<string, ItemId>([...metaById].map(([id, m]) => [m, id]));
   const divine = idByMeta.get(BASES.divine);
@@ -98,7 +104,12 @@ function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings, heldMetas
   const values = valueAll(full, divine, anchors);
   const liquidity = itemLiquidity(full, values);
   const market = withoutOutliers(full, values);
-  const held = new Set(heldMetas.map((m) => idByMeta.get(m)).filter((x): x is ItemId => x !== undefined));
+  const heldQty = new Map<ItemId, number>();
+  for (const [m, q] of Object.entries(holdings)) {
+    const id = idByMeta.get(m);
+    if (id !== undefined && q > 0) heldQty.set(id, q);
+  }
+  const held = new Set(heldQty.keys());
   const rateOf = (meta: string) => {
     const id = idByMeta.get(meta);
     return (id !== undefined && values.get(id)) || 1;
@@ -126,15 +137,23 @@ function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings, heldMetas
       minLiquidity: s.minLiquidityDiv,
       minHours,
       minProfit: 0.002,
-      limit: 100,
+      limit: 1000,
       touches: held,
-    }),
+    })
+      .map((c) => ({ ...c, plan: planLoop(c, heldQty, values, s.feePct)! }))
+      .filter((c) => c.plan)
+      .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv)
+      .slice(0, 100),
     flips: findFlips(market.pairs.filter((p) => held.has(p.a) || held.has(p.b)), values, raw.hours, {
       feePct: s.feePct,
       minLiquidity: s.minLiquidityDiv,
       minHours,
-      limit: 100,
-    }),
+      limit: 1000,
+    })
+      .map((f) => ({ ...f, plan: planFlip(f, heldQty, values)! }))
+      .filter((f) => f.plan)
+      .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv)
+      .slice(0, 100),
     trends: rankTrends(sideValues(raw.start), onlyHeld(sideValues(raw.end)), liquidity, 0),
   };
 }

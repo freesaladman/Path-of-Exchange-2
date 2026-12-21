@@ -60,7 +60,7 @@ export default function App() {
 
   const tracked = status?.leagues.filter((l) => l.tracked) ?? [];
   const league = tracked.find((l) => l.name === s?.league) ?? tracked[0];
-  const { view, error, loading } = useMarket(league, s ?? parseSettings(undefined), Object.keys(holdings));
+  const { view, error, loading } = useMarket(league, s ?? parseSettings(undefined), holdings);
 
   // Raise in-app alerts for opportunities we haven't flagged yet this session.
   useEffect(() => {

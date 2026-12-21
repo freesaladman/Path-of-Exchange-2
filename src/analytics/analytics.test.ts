@@ -3,6 +3,7 @@ import { findCycles } from "./arbitrage";
 import { findFlips } from "./flips";
 import { buildMarket, withoutOutliers, type Pair } from "./market";
 import { bestRoute, valueHoldings } from "./portfolio";
+import { planFlip, planLoop } from "./reach";
 import { planSourcing } from "./sourcing";
 import { rankTrends, seriesStats } from "./trends";
 import { valueAll } from "./valuation";
@@ -126,5 +127,36 @@ describe("sourcing", () => {
     const plan = planSourcing(market, values, T, 100, new Map([[C, 4]]), o);
     expect(plan.short).toBeCloseTo(98);
     expect(plan.options.some((x) => x.from === D && x.held === 0)).toBe(true);
+  });
+});
+
+describe("reach", () => {
+  const opts = { maxHops: 4, feePct: 0, minLiquidity: 0, minHours: 1, minProfit: 0.01, limit: 10 };
+  const loop = () => findCycles(market, values, opts).find((c) => c.path.includes(T) && c.path.length === 4)!;
+
+  it("rotates a loop to start on what you hold and sizes it to your stack", () => {
+    const plan = planLoop(loop(), new Map([[C, 10]]), values, 0)!;
+    expect(plan.start).toBe(C);
+    expect(plan.path[0]).toBe(C);
+    expect(plan.path[plan.path.length - 1]).toBe(C);
+    expect(plan.spend).toBe(10);
+    expect(plan.end).toBeCloseTo(12.5);
+    expect(plan.gainDiv).toBeCloseTo(2.5 / 25);
+  });
+
+  it("rejects a loop you can't afford one unit of the next step for", () => {
+    // The loop runs Chaos -> Thing (2 chaos each) -> Exalted -> Chaos: 1 chaos buys half a Thing.
+    expect(planLoop(loop(), new Map([[C, 1]]), values, 0)).toBeNull();
+    expect(planLoop(loop(), new Map([[99, 1000]]), values, 0)).toBeNull();
+  });
+
+  it("only offers a flip your stack can actually make", () => {
+    const ps = [pair(D, E, 400, 1000, 0.025)];
+    const v2 = valueAll(buildMarket(ps), D);
+    const [f] = findFlips(ps, v2, 10, { feePct: 0, minLiquidity: 0, minHours: 1, limit: 10 });
+    expect(planFlip(f, new Map([[E, 100]]), v2)).toBeNull(); // 100 ex can't buy 1 div
+    const p = planFlip(f, new Map([[E, 800]]), v2)!;
+    expect(p.side).toBe(E);
+    expect(p.buys).toBeCloseTo(2);
   });
 });
