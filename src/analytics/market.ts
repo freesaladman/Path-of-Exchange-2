@@ -10,22 +10,24 @@ export interface Pair {
   /** Lowest / highest hourly VWAP in the window, B per A. */
   lo: number;
   hi: number;
-  /** Mean of the window's hourly prices (geometric, each hour counts once), B per A. */
+  /** Median of the window's hourly prices, B per A: one-off dips and spikes don't move it. */
   mid: number;
   /** Hours in the window this pair traded. */
   hours: number;
-  /** Std dev of ln(hourly VWAP) across those hours: how much the price swings hour to hour. */
+  /** Robust (MAD-based) std dev of ln(hourly price): typical hour-to-hour swing, ignoring one-offs. */
   sigma: number;
+  /** Times the hourly price crossed its median: real back-and-forth, not a single blip. */
+  crossings: number;
   stockA: number;
   stockB: number;
 }
 
-/** Raw row from the backend: [a, b, volA, volB, lo, hi, vwap, hours, sigma, stockA, stockB]. */
-export type PairRow = [number, number, number, number, number, number, number, number, number, number, number];
+/** Raw row from the backend: [a, b, volA, volB, lo, hi, median, hours, sigma, stockA, stockB, crossings]. */
+export type PairRow = [number, number, number, number, number, number, number, number, number, number, number, number];
 
 export const toPair = (r: PairRow): Pair => ({
   a: r[0], b: r[1], volA: r[2], volB: r[3], lo: r[4], hi: r[5], mid: r[6],
-  hours: r[7], sigma: r[8], stockA: r[9], stockB: r[10],
+  hours: r[7], sigma: r[8], stockA: r[9], stockB: r[10], crossings: r[11],
 });
 
 /** One direction of a pair: give `from`, receive `to`. Rates are "to per from". */
@@ -33,7 +35,7 @@ export interface Edge {
   from: ItemId;
   to: ItemId;
   mid: number;
-  /** Rate at the good / bad end of the window's hourly VWAP range. */
+  /** Rate one typical swing better / worse than the median (not the window's one-off extremes). */
   best: number;
   worst: number;
   /** Units of `from` traded in the window. */
@@ -56,8 +58,9 @@ export function buildMarket(pairs: Pair[]): Market {
   };
   for (const p of pairs) {
     if (!(p.lo > 0 && p.hi > 0 && p.mid > 0)) continue;
-    add({ from: p.a, to: p.b, mid: p.mid, best: p.hi, worst: p.lo, volFrom: p.volA, hours: p.hours, pair: p });
-    add({ from: p.b, to: p.a, mid: 1 / p.mid, best: 1 / p.lo, worst: 1 / p.hi, volFrom: p.volB, hours: p.hours, pair: p });
+    const swing = Math.exp(p.sigma || 0);
+    add({ from: p.a, to: p.b, mid: p.mid, best: p.mid * swing, worst: p.mid / swing, volFrom: p.volA, hours: p.hours, pair: p });
+    add({ from: p.b, to: p.a, mid: 1 / p.mid, best: swing / p.mid, worst: 1 / (p.mid * swing), volFrom: p.volB, hours: p.hours, pair: p });
   }
   return { pairs, out };
 }

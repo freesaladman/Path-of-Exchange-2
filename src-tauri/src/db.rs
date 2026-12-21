@@ -130,8 +130,52 @@ pub struct LeagueInfo {
     pub last_ts: Option<i64>,
 }
 
-/// Pair row sent to the UI: [a, b, volA, volB, lo, hi, mean, hours, sigma, stockA, stockB].
-pub type PairRow = (i64, i64, i64, i64, f64, f64, f64, i64, f64, i64, i64);
+/// Pair row sent to the UI:
+/// [a, b, volA, volB, lo, hi, median, hours, robustSigma, stockA, stockB, crossings].
+pub type PairRow = (i64, i64, i64, i64, f64, f64, f64, i64, f64, i64, i64, i64);
+
+/// Robust price stats for one pair's sequence of hourly (or daily) log prices.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Robust {
+    /// Median price: a one-off dip or spike doesn't move it.
+    pub median: f64,
+    /// 1.4826 x median absolute deviation of ln(price): a std-dev estimate that ignores outliers.
+    pub sigma: f64,
+    /// How many times the price crossed its median: real oscillation, not a single blip.
+    pub crossings: i64,
+}
+
+pub fn robust(lns_in_time_order: &[f64]) -> Robust {
+    let mut sorted = lns_in_time_order.to_vec();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let med = median_sorted(&sorted);
+    let mut dev: Vec<f64> = sorted.iter().map(|x| (x - med).abs()).collect();
+    dev.sort_by(|a, b| a.total_cmp(b));
+    let mut crossings = 0;
+    let mut last = 0.0f64;
+    for x in lns_in_time_order {
+        let side = (x - med).signum() * ((x - med).abs() > 1e-12) as i64 as f64;
+        if side != 0.0 {
+            if last != 0.0 && side != last {
+                crossings += 1;
+            }
+            last = side;
+        }
+    }
+    Robust { median: med.exp(), sigma: 1.4826 * median_sorted(&dev), crossings }
+}
+
+fn median_sorted(xs: &[f64]) -> f64 {
+    let n = xs.len();
+    if n == 0 {
+        return 0.0;
+    }
+    if n % 2 == 1 {
+        xs[n / 2]
+    } else {
+        (xs[n / 2 - 1] + xs[n / 2]) / 2.0
+    }
+}
 /// Series row: [bucketTs, a, b, volA, volB, lo, hi, mean].
 pub type SeriesRow = (i64, i64, i64, i64, i64, f64, f64, f64);
 
@@ -304,22 +348,28 @@ impl Db {
 
     // ---- queries ----
 
-    /// Every pair aggregated over [from, to).
+    /// Every pair aggregated over [from, to), priced by its median bar so one-off dips
+    /// and spikes don't create fake leads.
     pub fn window(&self, league: i64, from: i64, to: i64) -> Result<Vec<PairRow>> {
-        let mut groups: HashMap<(i64, i64), Agg> = HashMap::new();
+        let mut groups: HashMap<(i64, i64), (Agg, Vec<f64>)> = HashMap::new();
         let mut stmt = self.conn.prepare_cached(
             "SELECT a, b, vol_a, vol_b, lo, hi, sum_ln, hours, sum_ln2, stock_a, stock_b FROM bar
-             WHERE league = ?1 AND ts >= ?2 AND ts < ?3",
+             WHERE league = ?1 AND ts >= ?2 AND ts < ?3 ORDER BY ts",
         )?;
         let mut rows = stmt.query(params![league, from, to])?;
         while let Some(r) = rows.next()? {
-            groups.entry((r.get(0)?, r.get(1)?)).or_default().add(&read_bar(r, 2)?);
+            let bar = read_bar(r, 2)?;
+            let g = groups.entry((r.get(0)?, r.get(1)?)).or_default();
+            g.0.add(&bar);
+            // One point per bar: an hour, or a rolled-up day at its mean.
+            g.1.push(bar.sum_ln / bar.hours.max(1) as f64);
         }
         Ok(groups
             .into_iter()
-            .map(|((a, b), agg)| {
+            .map(|((a, b), (agg, lns))| {
                 let x = agg.finish();
-                (a, b, x.vol_a, x.vol_b, x.lo, x.hi, x.mean(), x.hours, x.sigma(), x.stock_a, x.stock_b)
+                let r = robust(&lns);
+                (a, b, x.vol_a, x.vol_b, x.lo, x.hi, r.median, x.hours, r.sigma, x.stock_a, x.stock_b, r.crossings)
             })
             .collect())
     }
@@ -422,9 +472,21 @@ mod tests {
         db.insert_hour(l, 0, &[("A".into(), "B".into(), bar(100, 100))]).unwrap();
         db.insert_hour(l, HOUR, &[("A".into(), "B".into(), bar(100, 400))]).unwrap();
         let r = db.window(l, 0, 2 * HOUR).unwrap()[0];
-        assert!((r.6 - 2.0).abs() < 1e-12); // sqrt(1 * 4), not pooled 500 / 200
+        assert!((r.6 - 2.0).abs() < 1e-12); // median of 1 and 4 (in log space), not pooled 500 / 200
         assert!((r.4 - 1.0).abs() < 1e-12 && (r.5 - 4.0).abs() < 1e-12);
-        assert!((r.8 - 4f64.ln() / 2.0).abs() < 1e-12);
+        assert_eq!(r.11, 1);
+    }
+
+    #[test]
+    fn robust_stats_ignore_a_one_off_dip_but_count_real_oscillation() {
+        let steady: Vec<f64> = [10.0, 10.0, 10.0, 1.0, 10.0, 10.0, 10.0].iter().map(|x: &f64| x.ln()).collect();
+        let r = robust(&steady);
+        assert!((r.median - 10.0).abs() < 1e-9);
+        assert!(r.sigma < 1e-9);
+        let swing: Vec<f64> = [9.0, 11.0, 9.0, 11.0, 9.0, 11.0].iter().map(|x: &f64| x.ln()).collect();
+        let r = robust(&swing);
+        assert_eq!(r.crossings, 5);
+        assert!(r.sigma > 0.05);
     }
 
     #[test]
@@ -439,7 +501,6 @@ mod tests {
         assert_eq!(removed, 24);
         let after = db.window(l, 0, 30 * HOUR).unwrap()[0];
         assert_eq!((before.2, before.3, before.7), (after.2, after.3, after.7));
-        assert!((before.8 - after.8).abs() < 1e-9);
         assert!((before.5 - after.5).abs() < 1e-12);
 
         // A late hourly bar for the rolled-up day merges into the existing daily row.

@@ -1,5 +1,8 @@
 import { feeFactor, pairLiquidity, type ItemId, type Pair } from "./market";
 
+/** A flip needs the price to cross its median at least this often in the window. */
+export const MIN_CROSSINGS = 4;
+
 export interface FlipOptions {
   feePct: number;
   minLiquidity: number;
@@ -29,7 +32,8 @@ export interface Flip {
 export function findFlips(pairs: Pair[], values: Map<ItemId, number>, windowHours: number, o: FlipOptions): Flip[] {
   const out: Flip[] = [];
   for (const p of pairs) {
-    if (p.hours < Math.max(2, o.minHours) || !(p.sigma > 0)) continue;
+    // Needs repeated back-and-forth: a single dip that recovered isn't a flip.
+    if (p.hours < Math.max(2, o.minHours) || !(p.sigma > 0) || p.crossings < MIN_CROSSINGS) continue;
     const liquidity = pairLiquidity(p, values);
     if (liquidity < o.minLiquidity) continue;
     const swing = Math.exp(2 * p.sigma) - 1;

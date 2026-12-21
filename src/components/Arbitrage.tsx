@@ -15,7 +15,7 @@ export function CycleList({ v, cycles }: { v: MarketView; cycles: (Cycle & { pla
         <tr>
           <th>Loop</th>
           <th className="r">Profit</th>
-          <th className="r" title="Same loop at the worst / best hourly price each hop saw in the window">Range</th>
+          <th className="r" title="The loop if every step went one typical swing against you / for you">Range</th>
           <th className="r" title="Smallest hop volume over the window">Bottleneck</th>
           <th title="Starting from your own stock, capped at 10% of the thinnest market">You</th>
           <th className="r">Your profit</th>

@@ -11,7 +11,7 @@ import { valueAll } from "./valuation";
 // Items: 1 = Divine (base), 2 = Exalted, 3 = Chaos, 4 = Thing
 const pair = (a: number, b: number, mid: number, vol = 1000, sigma = 0.01, hours = 10): Pair => ({
   a, b, volA: vol, volB: vol * mid, lo: mid * Math.exp(-2 * sigma), hi: mid * Math.exp(2 * sigma), mid,
-  hours, sigma, stockA: 100, stockB: 100,
+  hours, sigma, stockA: 100, stockB: 100, crossings: hours - 1,
 });
 
 const D = 1, E = 2, C = 3, T = 4;
@@ -76,6 +76,16 @@ describe("flips", () => {
     expect(flips).toHaveLength(1);
     expect(flips[0].pair.b).toBe(E);
     expect(flips[0].net).toBeCloseTo(Math.exp(0.05) * 0.995 ** 2 - 1, 6);
+  });
+});
+
+describe("flips need real oscillation", () => {
+  it("ignores a pair whose wide swing came from a single dip", () => {
+    const blip = { ...pair(D, E, 400, 1000, 0.05), crossings: 1 };
+    const real = pair(D, C, 25, 1000, 0.05);
+    const ps = [blip, real];
+    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0, minLiquidity: 0, minHours: 1, limit: 10 });
+    expect(flips.map((f) => f.pair.b)).toEqual([C]);
   });
 });
 
