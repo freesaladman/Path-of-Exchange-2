@@ -58,3 +58,11 @@ export function allItems(): { meta: string; name: string }[] {
     .map(([meta, [name]]) => ({ meta, name }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** Metadata ids whose display name matches (case-insensitive). Usually one. */
+export function metasByName(name: string): string[] {
+  const n = name.trim().toLowerCase();
+  return Object.entries(names)
+    .filter(([, [label]]) => label.toLowerCase() === n)
+    .map(([meta]) => meta);
+}

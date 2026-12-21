@@ -3,7 +3,8 @@ import type { ItemId } from "../analytics/market";
 import { bestRoute, valueHoldings } from "../analytics/portfolio";
 import { api } from "../api";
 import { num, pct } from "../format";
-import { allItems, BASES, nameOf, type BaseKey } from "../names";
+import { parseItemText } from "../itemText";
+import { allItems, BASES, metasByName, nameOf, type BaseKey } from "../names";
 import { valueSeries, type Point } from "../series";
 import type { UiSettings } from "../settings";
 import type { MarketView } from "../useMarket";
@@ -36,6 +37,35 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
     else delete next[meta];
     onHoldings(next);
   };
+
+  // Ctrl+C a stack in game, Ctrl+V here: sets (replaces) that item's quantity.
+  const [pasteMsg, setPasteMsg] = useState<string | null>(null);
+  useEffect(() => {
+    const onPaste = async (e: ClipboardEvent) => {
+      const stacks = parseItemText(e.clipboardData?.getData("text/plain") ?? "");
+      if (!stacks.length) return; // Not item text: let normal paste happen.
+      e.preventDefault();
+      const next = { ...holdings };
+      const done: string[] = [];
+      const unknown: string[] = [];
+      for (const { name, qty } of stacks) {
+        const metas = metasByName(name);
+        // Prefer the id that actually trades, if a name maps to several.
+        const meta = metas.find((m) => v.idOf(m) !== undefined) ?? metas[0];
+        if (!meta) {
+          unknown.push(name);
+          continue;
+        }
+        await api.setHolding(meta, qty);
+        next[meta] = qty;
+        done.push(`${name} = ${qty.toLocaleString()}`);
+      }
+      onHoldings(next);
+      setPasteMsg([done.length && `Set ${done.join(", ")}`, unknown.length && `Unknown item: ${unknown.join(", ")}`].filter(Boolean).join(" · "));
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [holdings, onHoldings, v]);
 
   const add = async () => {
     const meta = byName.get(pick.trim().toLowerCase());
@@ -74,6 +104,10 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
       <p className="muted">
         PoE2 has no stash API, so enter what you hold. Values use the current window's prices. "Best route" is the most {nameOf(BASES[target])} you'd get
         per unit within {settings.maxHops} hops after fees, compared to the direct pair.
+      </p>
+      <p className="paste-hint">
+        <b>Quick add:</b> hover a stack in game, press Ctrl+C, then Ctrl+V anywhere here. It replaces that item's quantity.
+        {pasteMsg && <span className="good"> {pasteMsg}</span>}
       </p>
       <div className="row">
         <input list="all-items" placeholder="Item (e.g. Exalted Orb)" value={pick} onChange={(e) => setPick(e.target.value)} />
@@ -122,7 +156,7 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
               <tr key={r.meta}>
                 <td>{nameOf(r.meta)}</td>
                 <td className="r">
-                  <input className="qty" type="number" min={0} defaultValue={r.qty} onBlur={(e) => Number(e.target.value) !== r.qty && save(r.meta, Number(e.target.value))} />
+                  <input key={r.qty} className="qty" type="number" min={0} defaultValue={r.qty} onBlur={(e) => Number(e.target.value) !== r.qty && save(r.meta, Number(e.target.value))} />
                 </td>
                 <td className="r">{r.unit ? num(r.unit / v.baseInDiv) : <span className="muted">no trades</span>}</td>
                 <td className="r">{num(r.total / v.baseInDiv)}</td>
