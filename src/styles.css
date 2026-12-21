@@ -74,3 +74,10 @@ input.search { width: 320px; }
 .tip { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--muted); color: var(--muted); font-size: 10px; cursor: help; vertical-align: middle; }
 .tip:hover, .tip:focus { color: var(--gold); border-color: var(--gold); outline: none; }
 .tip:hover::after, .tip:focus::after { content: attr(data-tip); position: absolute; left: -8px; top: 20px; width: 280px; padding: 8px 10px; background: #1c1a23; border: 1px solid #3a3645; border-radius: 6px; color: var(--text); font-size: 12px; line-height: 1.4; font-weight: normal; white-space: normal; z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+.money { display: inline-flex; gap: 10px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.money > span { min-width: 44px; text-align: right; }
+.money.legend > span { min-width: 0; }
+.m-div { color: #6fcf8a; }
+.m-ex { color: #d4a84c; }
+.m-c { color: #5aa6e8; }
+.banner-bad { background: #2a1513; border: 1px solid var(--bad); color: var(--bad); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }

@@ -5,6 +5,7 @@ import { seriesStats } from "../analytics/trends";
 import { num, pct, when } from "../format";
 import { BASES, nameOf } from "../names";
 import { valueSeries, type Point } from "../series";
+import { Money } from "./Money";
 import type { MarketView } from "../useMarket";
 
 const LINES = [
@@ -68,7 +69,7 @@ export function ValueChart({ points, bases }: { points: Point[]; bases: BaseSeri
   );
 }
 
-export function Trends({ v, league, unit }: { v: MarketView; league: string; unit: string }) {
+export function Trends({ v, league }: { v: MarketView; league: string }) {
   const [selected, setSelected] = useState<ItemId | null>(null);
   const [points, setPoints] = useState<Point[] | null>(null);
   const [bases, setBases] = useState<BaseSeries>({});
@@ -110,7 +111,7 @@ export function Trends({ v, league, unit }: { v: MarketView; league: string; uni
           <thead>
             <tr>
               <th>Item</th>
-              <th className="r">Now ({unit})</th>
+              <th className="r">Now</th>
               <th className="r">Change</th>
             </tr>
           </thead>
@@ -118,7 +119,9 @@ export function Trends({ v, league, unit }: { v: MarketView; league: string; uni
             {rows.map((t) => (
               <tr key={t.item} className={t.item === current ? "sel" : ""} onClick={() => setSelected(t.item)}>
                 <td>{nameOf(v.metaOf(t.item))}</td>
-                <td className="r">{num(t.end / v.baseInDiv)}</td>
+                <td className="r">
+                  <Money v={v} div={t.end} />
+                </td>
                 <td className={`r ${t.change >= 0 ? "good" : "bad"}`}>{pct(t.change)}</td>
               </tr>
             ))}

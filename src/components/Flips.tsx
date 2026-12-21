@@ -1,9 +1,10 @@
 import type { Flip } from "../analytics/flips";
-import { num, pct, rateText } from "../format";
+import { pct, rateText } from "../format";
+import { Money } from "./Money";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 
-export function FlipList({ v, flips, unit }: { v: MarketView; flips: Flip[]; unit: string }) {
+export function FlipList({ v, flips }: { v: MarketView; flips: Flip[] }) {
   if (v.hours < 2) return <p className="muted">Flips need a window of at least a few hours to measure price swings.</p>;
   if (!flips.length) return <p className="muted">No pairs clear the filters in this window.</p>;
   return (
@@ -35,7 +36,7 @@ export function FlipList({ v, flips, unit }: { v: MarketView; flips: Flip[]; uni
               <td className="r good">{pct(f.net)}</td>
               <td className="r muted">{pct(f.range, 0)}</td>
               <td className="r">
-                {num(f.liquidity / v.baseInDiv)} {unit}
+                <Money v={v} div={f.liquidity} />
               </td>
               <td className="r muted">{Math.round(f.activity * 100)}%</td>
             </tr>
@@ -46,7 +47,7 @@ export function FlipList({ v, flips, unit }: { v: MarketView; flips: Flip[]; uni
   );
 }
 
-export function Flips({ v, unit }: { v: MarketView; unit: string }) {
+export function Flips({ v }: { v: MarketView }) {
   if (!v.held.size) return <p className="muted">Flips are limited to what you hold. Add holdings on the Portfolio tab first.</p>;
   return (
     <section>
@@ -54,7 +55,7 @@ export function Flips({ v, unit }: { v: MarketView; unit: string }) {
         Pairs involving something you hold whose hourly price swings enough to buy low and sell back high on the same pair. "Buy at" places your A→B order when B is cheap;
         "Sell at" places B→A when B is dear. Ranked by net swing x volume.
       </p>
-      <FlipList v={v} flips={v.flips} unit={unit} />
+      <FlipList v={v} flips={v.flips} />
     </section>
   );
 }

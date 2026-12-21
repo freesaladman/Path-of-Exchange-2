@@ -2,18 +2,18 @@ import { useMemo, useState } from "react";
 import type { ItemId } from "../analytics/market";
 import { planSourcing } from "../analytics/sourcing";
 import { num, pct } from "../format";
+import { Money } from "./Money";
 import { BASES, nameOf } from "../names";
 import type { UiSettings } from "../settings";
 import type { MarketView } from "../useMarket";
 
 interface Props {
   v: MarketView;
-  unit: string;
   settings: UiSettings;
   holdings: Record<string, number>;
 }
 
-export function Source({ v, unit, settings, holdings }: Props) {
+export function Source({ v, settings, holdings }: Props) {
   const [pick, setPick] = useState("");
   const [want, setWant] = useState("1");
 
@@ -47,7 +47,7 @@ export function Source({ v, unit, settings, holdings }: Props) {
     });
   }, [v, target, qty, holdings, settings.maxHops, settings.feePct, settings.minLiquidityDiv]);
 
-  const show = (div: number) => `${num(div / v.baseInDiv)} ${unit}`;
+  const show = (div: number) => <Money v={v} div={div} />;
   const name = (id: ItemId) => nameOf(v.metaOf(id));
   const targetValue = target !== undefined ? v.values.get(target) ?? 0 : 0;
   // Units of the target traded per hour across all its markets in the window.
@@ -77,7 +77,9 @@ export function Source({ v, unit, settings, holdings }: Props) {
             <div className="card">
               <small>Market value</small>
               <b>{show(targetValue)}</b>
-              <span className="muted">each · {show(targetValue * qty)} total</span>
+              <span className="muted">
+                each · total {show(targetValue * qty)}
+              </span>
             </div>
             <div className="card">
               <small>Your best plan</small>
@@ -95,6 +97,20 @@ export function Source({ v, unit, settings, holdings }: Props) {
               </span>
             </div>
           </div>
+
+          {plan.short > 0 && (
+            <div className="banner-bad">
+              <b>{plan.covered > 0 ? "You can't afford all of this." : "You can't afford this with what you hold."}</b> Your holdings cover {num(plan.covered)} of{" "}
+              {num(qty)}, so you're short {num(plan.short)}
+              {cheapestUnheld && (
+                <>
+                  {" "}
+                  (about {show(plan.short * cheapestUnheld.costDiv)} more, cheapest via {name(cheapestUnheld.from)})
+                </>
+              )}
+              .
+            </div>
+          )}
 
           <h3>Plan</h3>
           {plan.steps.length === 0 ? (
@@ -123,12 +139,6 @@ export function Source({ v, unit, settings, holdings }: Props) {
               </tbody>
             </table>
           )}
-          {plan.short > 0 && (
-            <p className="warn">
-              Your holdings cover {num(plan.covered)} of {num(qty)}.
-              {cheapestUnheld && ` The other ${num(plan.short)} would cost about ${show(plan.short * cheapestUnheld.costDiv)} via ${name(cheapestUnheld.from)}.`}
-            </p>
-          )}
 
           <h3>All quotes</h3>
           <table>
@@ -137,7 +147,7 @@ export function Source({ v, unit, settings, holdings }: Props) {
                 <th>Pay with</th>
                 <th>Route</th>
                 <th className="r" title="How much of the paying currency one unit costs">Each</th>
-                <th className="r">Each ({unit})</th>
+                <th className="r">Each (value)</th>
                 <th className="r" title="How much more than the item's market value you pay this way">vs market</th>
                 <th className="r">You hold</th>
                 <th className="r" title="How many your holding could buy">Can buy</th>
@@ -149,7 +159,9 @@ export function Source({ v, unit, settings, holdings }: Props) {
                   <td>{name(o.from)}</td>
                   <td className="small">{o.route.path.map(name).join(" → ")}</td>
                   <td className="r">{num(o.costPerUnit)}</td>
-                  <td className="r">{num(o.costDiv / v.baseInDiv)}</td>
+                  <td className="r">
+                    <Money v={v} div={o.costDiv} />
+                  </td>
                   <td className={`r ${o.premium <= 0.02 ? "good" : o.premium > 0.15 ? "bad" : ""}`}>{pct(o.premium)}</td>
                   <td className="r muted">{o.held ? num(o.held) : "-"}</td>
                   <td className="r">{o.held ? num(o.affordable) : "-"}</td>

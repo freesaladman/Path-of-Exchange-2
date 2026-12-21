@@ -7,7 +7,8 @@ import { Settings } from "./components/Settings";
 import { Source } from "./components/Source";
 import { Trends } from "./components/Trends";
 import { ago, num, pct, when } from "./format";
-import { BASE_LABEL, BASES, nameOf, loadStoredNames, type BaseKey } from "./names";
+import { BASES, nameOf, loadStoredNames } from "./names";
+import { Money, MoneyLegend } from "./components/Money";
 import { parseSettings, type UiSettings, type WindowKey } from "./settings";
 import { useMarket, type MarketView } from "./useMarket";
 
@@ -83,7 +84,6 @@ export default function App() {
 
   if (!status || !s) return <div className="boot">Loading…</div>;
   const sync = status.sync;
-  const unit = BASE_LABEL[s.base];
 
   return (
     <div className="app">
@@ -102,13 +102,7 @@ export default function App() {
             </button>
           ))}
         </div>
-        <div className="seg">
-          {(Object.keys(BASES) as BaseKey[]).map((b) => (
-            <button key={b} className={s.base === b ? "on" : ""} onClick={() => update({ base: b })}>
-              {BASE_LABEL[b]}
-            </button>
-          ))}
-        </div>
+        <MoneyLegend />
         <span className="spacer" />
         <SyncPill status={status} onSync={() => api.syncNow()} />
       </header>
@@ -152,17 +146,17 @@ export default function App() {
         ) : !view ? (
           <p className="muted">{sync.phase === "idle" ? "No data for this league yet." : "Collecting data… results appear as soon as the first hours land."}</p>
         ) : tab === "Overview" ? (
-          <Overview v={view} unit={unit} go={setTab} />
+          <Overview v={view} go={setTab} />
         ) : tab === "Arbitrage" ? (
-          <Arbitrage v={view} unit={unit} />
+          <Arbitrage v={view} />
         ) : tab === "Flips" ? (
-          <Flips v={view} unit={unit} />
+          <Flips v={view} />
         ) : tab === "Trends" ? (
-          <Trends v={view} league={league!.name} unit={unit} />
+          <Trends v={view} league={league!.name} />
         ) : tab === "Source" ? (
-          <Source v={view} unit={unit} settings={s} holdings={holdings} />
+          <Source v={view} settings={s} holdings={holdings} />
         ) : (
-          <Portfolio v={view} league={league!.name} unit={unit} settings={s} holdings={holdings} onHoldings={setHoldings} />
+          <Portfolio v={view} league={league!.name} settings={s} holdings={holdings} onHoldings={setHoldings} />
         )}
       </main>
 
@@ -184,7 +178,7 @@ function SyncPill({ status, onSync }: { status: Status; onSync: () => void }) {
   );
 }
 
-function Overview({ v, unit, go }: { v: MarketView; unit: string; go: (t: Tab) => void }) {
+function Overview({ v, go }: { v: MarketView; go: (t: Tab) => void }) {
   const price = (meta: string) => {
     const id = v.idOf(meta);
     return id === undefined ? undefined : v.values.get(id);
@@ -220,11 +214,11 @@ function Overview({ v, unit, go }: { v: MarketView; unit: string; go: (t: Tab) =
       <div className="two">
         <div>
           <h3 onClick={() => go("Arbitrage")}>Loops through your holdings ›</h3>
-          <CycleList v={v} cycles={v.cycles.slice(0, 5)} unit={unit} />
+          <CycleList v={v} cycles={v.cycles.slice(0, 5)} />
         </div>
         <div>
           <h3 onClick={() => go("Flips")}>Flips on your holdings ›</h3>
-          <FlipList v={v} flips={v.flips.slice(0, 5)} unit={unit} />
+          <FlipList v={v} flips={v.flips.slice(0, 5)} />
         </div>
       </div>
       <div className="two">
@@ -235,8 +229,12 @@ function Overview({ v, unit, go }: { v: MarketView; unit: string; go: (t: Tab) =
               {liquid.map(([id, l]) => (
                 <tr key={id}>
                   <td>{nameOf(v.metaOf(id))}</td>
-                  <td className="r">{num((v.values.get(id) ?? 0) / v.baseInDiv)} {unit}</td>
-                  <td className="r muted">vol {num(l / v.baseInDiv)}</td>
+                  <td className="r">
+                    <Money v={v} div={v.values.get(id) ?? 0} />
+                  </td>
+                  <td className="r muted" title="Traded in the window">
+                    vol <Money v={v} div={l} />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -249,7 +247,9 @@ function Overview({ v, unit, go }: { v: MarketView; unit: string; go: (t: Tab) =
               {movers.map((t) => (
                 <tr key={t.item}>
                   <td>{nameOf(v.metaOf(t.item))}</td>
-                  <td className="r">{num(t.end / v.baseInDiv)} {unit}</td>
+                  <td className="r">
+                    <Money v={v} div={t.end} />
+                  </td>
                   <td className={`r ${t.change >= 0 ? "good" : "bad"}`}>{pct(t.change)}</td>
                 </tr>
               ))}

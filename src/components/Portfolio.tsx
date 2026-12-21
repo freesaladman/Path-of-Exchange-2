@@ -8,21 +8,21 @@ import { allItems, BASES, metasByName, nameOf, type BaseKey } from "../names";
 import { valueSeries, type Point } from "../series";
 import type { UiSettings } from "../settings";
 import type { MarketView } from "../useMarket";
+import { Money } from "./Money";
 import { ValueChart, type BaseSeries } from "./Trends";
 
 interface Props {
   v: MarketView;
   league: string;
-  unit: string;
   settings: UiSettings;
   holdings: Record<string, number>;
   onHoldings: (h: Record<string, number>) => void;
 }
 
-export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: Props) {
+export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) {
   const [pick, setPick] = useState("");
   const [qty, setQty] = useState("");
-  const [target, setTarget] = useState<BaseKey>(settings.base);
+  const [target, setTarget] = useState<BaseKey>("divine");
   const [history, setHistory] = useState<Point[] | null>(null);
   const [historyBases, setHistoryBases] = useState<BaseSeries>({});
   const items = useMemo(allItems, []);
@@ -220,7 +220,7 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
       </div>
 
       <h2 className="total">
-        Total: {num(valued.total / v.baseInDiv)} {unit}
+        Total: <Money v={v} div={valued.total} />
       </h2>
       {history && history.length > 1 && <ValueChart points={history} bases={historyBases} />}
 
@@ -260,8 +260,10 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
               <td className="r">
                 <input key={r.qty} className="qty" type="number" min={0} defaultValue={r.qty} onBlur={(e) => Number(e.target.value) !== r.qty && save(r.meta, Number(e.target.value))} />
               </td>
-              <td className="r">{r.unit ? num(r.unit / v.baseInDiv) : <span className="muted">no trades</span>}</td>
-              <td className="r">{num(r.total / v.baseInDiv)}</td>
+              <td className="r">{r.unit ? <Money v={v} div={r.unit} /> : <span className="muted">no trades</span>}</td>
+              <td className="r">
+                <Money v={v} div={r.total} />
+              </td>
               <td className="small">
                 {!route ? (
                   <span className="muted">-</span>

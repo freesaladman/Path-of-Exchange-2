@@ -23,7 +23,8 @@ export interface MarketView {
   values: Map<ItemId, number>;
   liquidity: Map<ItemId, number>;
   /** Divide a divine amount by this to show it in the selected base. */
-  baseInDiv: number;
+  /** Exalted and Chaos in divines, for showing amounts in all three units. */
+  rates: { ex: number; c: number };
   cycles: Cycle[];
   flips: Flip[];
   trends: Trend[];
@@ -62,13 +63,13 @@ export function useMarket(league: LeagueInfo | undefined, s: UiSettings, heldMet
     };
   }, [name, from, to]);
 
-  const { feePct, maxHops, minLiquidityDiv, minActivity, base } = s;
+  const { feePct, maxHops, minLiquidityDiv, minActivity } = s;
   const heldKey = [...heldMetas].sort().join("|");
   const view = useMemo(
-    () => (raw ? analyze(raw, { ...s, feePct, maxHops, minLiquidityDiv, minActivity, base }, heldMetas) : null),
+    () => (raw ? analyze(raw, { ...s, feePct, maxHops, minLiquidityDiv, minActivity }, heldMetas) : null),
     // Only the analysis knobs and the set of held items matter here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [raw, feePct, maxHops, minLiquidityDiv, minActivity, base, heldKey],
+    [raw, feePct, maxHops, minLiquidityDiv, minActivity, heldKey],
   );
 
   return { view, error, loading };
@@ -98,8 +99,11 @@ function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings, heldMetas
   const liquidity = itemLiquidity(full, values);
   const market = withoutOutliers(full, values);
   const held = new Set(heldMetas.map((m) => idByMeta.get(m)).filter((x): x is ItemId => x !== undefined));
-  const baseId = idByMeta.get(BASES[s.base]);
-  const baseInDiv = (baseId !== undefined && values.get(baseId)) || 1;
+  const rateOf = (meta: string) => {
+    const id = idByMeta.get(meta);
+    return (id !== undefined && values.get(id)) || 1;
+  };
+  const rates = { ex: rateOf(BASES.exalted), c: rateOf(BASES.chaos) };
   const minHours = Math.max(1, Math.ceil(raw.hours * s.minActivity));
 
   const sideValues = (w: typeof raw.start) => (w ? valueAll(buildMarket(w.rows.map(toPair)), divine, anchors) : new Map<ItemId, number>());
@@ -115,7 +119,7 @@ function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings, heldMetas
     idOf: (m) => idByMeta.get(m),
     values,
     liquidity,
-    baseInDiv,
+    rates,
     cycles: findCycles(market, values, {
       maxHops: s.maxHops,
       feePct: s.feePct,

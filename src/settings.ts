@@ -1,5 +1,3 @@
-import type { BaseKey } from "./names";
-
 export type WindowKey = "1h" | "6h" | "24h" | "7d" | "30d" | "league";
 
 export const WINDOW_SECS: Record<Exclude<WindowKey, "league">, number> = {
@@ -13,7 +11,6 @@ export const WINDOW_SECS: Record<Exclude<WindowKey, "league">, number> = {
 export interface UiSettings {
   league: string | null;
   window: WindowKey;
-  base: BaseKey;
   /** % lost per trade hop (gold fee, slippage). */
   feePct: number;
   maxHops: number;
@@ -29,7 +26,6 @@ export interface UiSettings {
 export const DEFAULTS: UiSettings = {
   league: null,
   window: "24h",
-  base: "divine",
   feePct: 0.5,
   maxHops: 4,
   minLiquidityDiv: 20,

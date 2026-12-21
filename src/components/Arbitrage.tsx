@@ -1,9 +1,10 @@
 import type { Cycle } from "../analytics/arbitrage";
-import { num, pct, rateText } from "../format";
+import { pct, rateText } from "../format";
+import { Money } from "./Money";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 
-export function CycleList({ v, cycles, unit }: { v: MarketView; cycles: Cycle[]; unit: string }) {
+export function CycleList({ v, cycles }: { v: MarketView; cycles: Cycle[] }) {
   if (!cycles.length) return <p className="muted">No loops clear the filters in this window. Try a longer window or a lower minimum volume.</p>;
   return (
     <table>
@@ -39,7 +40,7 @@ export function CycleList({ v, cycles, unit }: { v: MarketView; cycles: Cycle[];
               {pct(c.worst, 0)} … {pct(c.best, 0)}
             </td>
             <td className="r">
-              {num(c.bottleneck / v.baseInDiv)} {unit}
+              <Money v={v} div={c.bottleneck} />
             </td>
           </tr>
         ))}
@@ -48,7 +49,7 @@ export function CycleList({ v, cycles, unit }: { v: MarketView; cycles: Cycle[];
   );
 }
 
-export function Arbitrage({ v, unit }: { v: MarketView; unit: string }) {
+export function Arbitrage({ v }: { v: MarketView }) {
   if (!v.held.size) return <p className="muted">Loops are limited to what you hold. Add holdings on the Portfolio tab first.</p>;
   return (
     <section>
@@ -56,7 +57,7 @@ export function Arbitrage({ v, unit }: { v: MarketView; unit: string }) {
         Trade loops through at least one item you hold that come back with more than they started with, at the window mean price and after the per-hop fee. Ranked by profit x bottleneck volume.
         Pairs priced far off the consensus (fat-finger fills, dumped markets) are dropped. Prices are hourly means, so treat these as leads to check on the exchange, not guaranteed fills.
       </p>
-      <CycleList v={v} cycles={v.cycles} unit={unit} />
+      <CycleList v={v} cycles={v.cycles} />
     </section>
   );
 }
