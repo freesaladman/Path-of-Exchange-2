@@ -1,0 +1,87 @@
+// What you can actually do with what you hold: which rotation of a loop you can start,
+// and whether your stack is big enough to make a flip.
+import type { Cycle } from "./arbitrage";
+import type { Flip } from "./flips";
+import { feeFactor, type ItemId } from "./market";
+
+/** Share of a market's window volume you can realistically take without moving it. */
+export const MARKET_SHARE = 0.1;
+
+export interface LoopPlan {
+  /** Loop rotated to start (and end) on an item you hold. */
+  path: ItemId[];
+  start: ItemId;
+  /** Units of `start` to put in. */
+  spend: number;
+  /** Units of `start` you end with. */
+  end: number;
+  /** Profit in divines. */
+  gainDiv: number;
+}
+
+/**
+ * The best way for you to run a loop: try starting at each item in it you hold, push your
+ * stack (capped by market size) through every hop, and keep the start that earns the most.
+ * Returns null if no start works, e.g. you can't afford one unit of the next step.
+ */
+export function planLoop(c: Cycle, held: Map<ItemId, number>, values: Map<ItemId, number>, feePct: number): LoopPlan | null {
+  const hops = c.edges.length;
+  const keep = feeFactor(1, feePct);
+  let best: LoopPlan | null = null;
+  for (let k = 0; k < hops; k++) {
+    const start = c.edges[k].from;
+    const have = held.get(start) ?? 0;
+    const startValue = values.get(start) ?? 0;
+    if (!have || !startValue) continue;
+    const cap = (c.bottleneck * MARKET_SHARE) / startValue;
+    const spend = Math.floor(Math.min(have, cap));
+    if (spend < 1) continue;
+    let amount = spend;
+    let ok = true;
+    for (let i = 0; i < hops; i++) {
+      amount *= c.edges[(k + i) % hops].mid * keep;
+      // Every step must yield at least one whole unit, or you can't place the trade.
+      if (amount < 1) {
+        ok = false;
+        break;
+      }
+    }
+    if (!ok) continue;
+    const gainDiv = (amount - spend) * startValue;
+    if (!best || gainDiv > best.gainDiv) {
+      const path = [...c.path.slice(k, -1), ...c.path.slice(0, k), start];
+      best = { path, start, spend, end: amount, gainDiv };
+    }
+  }
+  return best;
+}
+
+export interface FlipPlan {
+  /** Your side of the pair: what you hold and trade out of. */
+  side: ItemId;
+  other: ItemId;
+  spend: number;
+  /** Units of `other` that buys at the mean rate. */
+  buys: number;
+  /** Expected profit in divines if you capture the flip's net swing. */
+  gainDiv: number;
+}
+
+/** How you'd work a flip from your side of the pair, or null if your stack can't buy one unit. */
+export function planFlip(f: Flip, held: Map<ItemId, number>, values: Map<ItemId, number>): FlipPlan | null {
+  let best: FlipPlan | null = null;
+  for (const [side, other, rate] of [
+    [f.pair.a, f.pair.b, f.pair.mid],
+    [f.pair.b, f.pair.a, 1 / f.pair.mid],
+  ] as const) {
+    const have = held.get(side) ?? 0;
+    const sideValue = values.get(side) ?? 0;
+    if (!have || !sideValue) continue;
+    const spend = Math.floor(Math.min(have, (f.liquidity * MARKET_SHARE) / sideValue));
+    const buys = spend * rate;
+    if (buys < 1) continue;
+    const gainDiv = spend * sideValue * f.net;
+    if (!best || gainDiv > best.gainDiv) best = { side, other, spend, buys, gainDiv };
+  }
+  return best;
+}

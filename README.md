@@ -1,0 +1,56 @@
+# Path of Exchange 2
+
+A small desktop app (Windows and macOS) that tracks the Path of Exile 2 currency exchange. It finds arbitrage loops, flip candidates and price trends, and values your currency.
+
+> This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
+
+## What it does
+
+- **Collects** GGG's public hourly currency-exchange history for the leagues you track. It backfills from league start, then picks up each new hour while the app is open, and stores everything in a local SQLite file.
+- **Arbitrage.** Finds 3- and 4-hop trade loops that come back ahead after a per-hop fee. Results are ranked by profit times bottleneck volume.
+- **Flips.** Finds pairs whose hourly price swings enough to buy low and sell high on the same pair.
+- **Trends.** Ranks the biggest movers in the window, with a value chart per item.
+- **Portfolio.** You enter your holdings by hand (PoE2 has no stash API). It shows their value and history, and the best route to convert each one into Divine, Exalted or Chaos.
+- **In-app alerts** when a loop or flip crosses your thresholds.
+
+The window can be 1h, 6h, 24h, 7d, 30d or the whole league. Values can be shown in Divine, Exalted or Chaos.
+
+## Data notes
+
+- The data is hourly, with a ~5 minute delay, and there's nothing for the current hour. "Live" here means "as of the last full hour".
+- Prices are the **VWAP** for each hour (volume of B / volume of A). GGG's `lowest_ratio`/`highest_ratio` are single extreme fills, often fat-finger outliers, so the app ignores them.
+- Hourly bars are kept for 14 days, then rolled into daily bars. One league is roughly 3 MB/day of hourly data.
+- The app never trades for you. Automating the game breaks GGG's rules, so every result is a lead for you to check and place by hand.
+
+## Running
+
+Prerequisites: Node 20+, Rust (stable), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
+
+```sh
+npm install
+npm run tauri dev       # run
+npm run tauri build     # installer + standalone binary in src-tauri/target/release
+npm test                # analytics tests
+cargo test --manifest-path src-tauri/Cargo.toml
+```
+
+**Where the data lives.** On first launch the app asks which folder to use for its database (`path-of-exchange-2.sqlite`, roughly 3 MB per tracked day). The choice is saved in the OS config folder, outside the app, so updates and reinstalls keep using it. You can move the data later under **Settings → Data folder**; moving copies the database. Setting `POEX_DB=/path/to/file.sqlite` overrides all of this. Settings and holdings live in the same file.
+
+## Installing
+
+Grab the installer for your OS from [Releases](https://github.com/freesaladman/Path-of-Exchange-2/releases):
+
+- **Windows**: `…_x64-setup.exe`. The builds are unsigned, so SmartScreen may say "unknown publisher": click More info → Run anyway.
+- **macOS** (Apple Silicon and Intel): `….dmg`, then drag the app into Applications. The first time, right-click the app → Open, or run `xattr -cr "/Applications/Path of Exchange 2.app"`.
+
+Installed copies check for new releases on launch and offer **Update & restart**. You can also check by hand in Settings.
+
+## Releasing
+
+1. Bump `version` in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
+2. Merge to `main`, then tag it: `git tag v0.2.0 && git push origin v0.2.0`.
+3. The `release` workflow builds Windows and macOS (universal) installers, signs the update bundles, and publishes a GitHub Release with `latest.json`, which is what installed apps update from.
+
+The update-signing key lives at `~/.tauri/poex.key` (never in the repo) and as the `TAURI_SIGNING_PRIVATE_KEY` repo secret. If it's lost, installed copies can't verify new updates, so back it up.
+
+Item names come from the community game-data export ([repoe-fork](https://repoe-fork.github.io/poe2/)). A snapshot ships in `src/data/items.json`. To update it, use **Settings → Refresh item names**, or run `npm run gen:items`.
