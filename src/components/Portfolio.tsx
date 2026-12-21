@@ -38,18 +38,20 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
     onHoldings(next);
   };
 
-  // Ctrl+C a stack in game, Ctrl+V here: sets (replaces) that item's quantity.
+  // Ctrl+C an item in game, Ctrl+V here. A stack replaces that item's quantity; a single
+  // unstacked item (gems in the gem tab) adds one, so you can paste each gem in turn.
   const [pasteMsg, setPasteMsg] = useState<string | null>(null);
+  const [undo, setUndo] = useState<Record<string, number> | null>(null);
   useEffect(() => {
     const onPaste = async (e: ClipboardEvent) => {
       const stacks = parseItemText(e.clipboardData?.getData("text/plain") ?? "");
       if (!stacks.length) return; // Not item text: let normal paste happen.
       e.preventDefault();
       const next = { ...holdings };
+      const before: Record<string, number> = {};
       const done: string[] = [];
       const unknown: string[] = [];
       for (const stack of stacks) {
-        const { qty } = stack;
         const name = lookupNames(stack).find((n) => metasByName(n).length) ?? stack.name;
         const metas = metasByName(name);
         // Prefer the id that actually trades, if a name maps to several.
@@ -58,16 +60,32 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
           unknown.push(lookupNames(stack)[0]);
           continue;
         }
+        if (!(meta in before)) before[meta] = next[meta] ?? 0;
+        const qty = stack.stacked ? stack.qty : (next[meta] ?? 0) + 1;
         await api.setHolding(meta, qty);
         next[meta] = qty;
-        done.push(`${name} = ${qty.toLocaleString()}`);
+        done.push(stack.stacked ? `${name} = ${qty.toLocaleString()}` : `${name} +1 → ${qty.toLocaleString()}`);
       }
       onHoldings(next);
+      setUndo(Object.keys(before).length ? before : null);
       setPasteMsg([done.length && `Set ${done.join(", ")}`, unknown.length && `Unknown item: ${unknown.join(", ")}`].filter(Boolean).join(" · "));
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, [holdings, onHoldings, v]);
+
+  const undoPaste = async () => {
+    if (!undo) return;
+    const next = { ...holdings };
+    for (const [meta, qty] of Object.entries(undo)) {
+      await api.setHolding(meta, qty);
+      if (qty > 0) next[meta] = qty;
+      else delete next[meta];
+    }
+    onHoldings(next);
+    setUndo(null);
+    setPasteMsg("Undid last paste.");
+  };
 
   const add = async () => {
     const meta = byName.get(pick.trim().toLowerCase());
@@ -108,8 +126,14 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
         per unit within {settings.maxHops} hops after fees, compared to the direct pair.
       </p>
       <p className="paste-hint">
-        <b>Quick add:</b> hover a stack in game, press Ctrl+C, then Ctrl+V anywhere here. It replaces that item's quantity.
+        <b>Quick add:</b> hover an item in game, press Ctrl+C, then Ctrl+V anywhere here. A stack replaces that item's quantity; a single
+        gem (gem tab) adds one, so paste each gem in turn.
         {pasteMsg && <span className="good"> {pasteMsg}</span>}
+        {undo && (
+          <button className="link" onClick={undoPaste}>
+            undo
+          </button>
+        )}
       </p>
       <div className="row">
         <input list="all-items" placeholder="Item (e.g. Exalted Orb)" value={pick} onChange={(e) => setPick(e.target.value)} />
