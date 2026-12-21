@@ -4,16 +4,18 @@ import { planSourcing } from "../analytics/sourcing";
 import { num, pct } from "../format";
 import { Money } from "./Money";
 import { BASES, nameOf } from "../names";
-import type { UiSettings } from "../settings";
+import type { SourceSettings } from "../settings";
+import { SourceSettingsPanel } from "./Fields";
 import type { MarketView } from "../useMarket";
 
 interface Props {
   v: MarketView;
-  settings: UiSettings;
+  settings: SourceSettings;
+  onSettings: (p: Partial<SourceSettings>) => void;
   holdings: Record<string, number>;
 }
 
-export function Source({ v, settings, holdings }: Props) {
+export function Source({ v, settings, onSettings, holdings }: Props) {
   const [pick, setPick] = useState("");
   const [want, setWant] = useState("1");
 
@@ -56,6 +58,7 @@ export function Source({ v, settings, holdings }: Props) {
 
   return (
     <section>
+      <SourceSettingsPanel s={settings} onChange={onSettings} />
       <p className="muted">
         Pick something sold on the currency exchange and how many you want. This finds the cheapest way to buy it with what you hold, including
         multi-step routes, after the per-hop fee. Only exchange items work (currency, omens, essences, uncut gems, soul cores…), not uniques or rares.

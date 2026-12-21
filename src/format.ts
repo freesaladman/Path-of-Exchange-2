@@ -17,6 +17,14 @@ export function rateText(rate: number, a: string, b: string): string {
   return rate >= 1 ? `1 ${a} = ${num(rate)} ${b}` : `1 ${b} = ${num(1 / rate)} ${a}`;
 }
 
+/**
+ * An order limit as a price of `b` in `a`: "1 B ≤ N A" for a buy (any cheaper fill is better) or "1 B ≥ N A" for a sell.
+ * `rate` is units of B per A, like rateText.
+ */
+export function limitText(rate: number, a: string, b: string, side: "buy" | "sell"): string {
+  return `1 ${b} ${side === "buy" ? "≤" : "≥"} ${num(1 / rate)} ${a}`;
+}
+
 export const when = (ts: number) => new Date(ts * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
 
 export function ago(ts: number): string {

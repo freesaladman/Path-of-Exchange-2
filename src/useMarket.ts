@@ -66,16 +66,15 @@ export function useMarket(league: LeagueInfo | undefined, s: UiSettings, holding
     };
   }, [name, from, to]);
 
-  const { feePct, maxHops, minLiquidityDiv, minActivity } = s;
   const heldKey = Object.entries(holdings)
     .sort()
     .map(([m, q]) => `${m}=${q}`)
     .join("|");
   const view = useMemo(
-    () => (raw ? analyze(raw, { ...s, feePct, maxHops, minLiquidityDiv, minActivity }, holdings) : null),
+    () => (raw ? analyze(raw, s, holdings) : null),
     // Only the analysis knobs and what you hold matter here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [raw, feePct, maxHops, minLiquidityDiv, minActivity, heldKey],
+    [raw, s.arb, s.flip, heldKey],
   );
 
   return { view, error, loading };
@@ -115,7 +114,7 @@ function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings, holdings:
     return (id !== undefined && values.get(id)) || 1;
   };
   const rates = { ex: rateOf(BASES.exalted), c: rateOf(BASES.chaos) };
-  const minHours = Math.max(1, Math.ceil(raw.hours * s.minActivity));
+  const hoursFor = (activity: number) => Math.max(1, Math.ceil(raw.hours * activity));
 
   const sideValues = (w: typeof raw.start) => (w ? valueAll(buildMarket(w.rows.map(toPair)), divine, anchors) : new Map<ItemId, number>());
   const onlyHeld = (m: Map<ItemId, number>) => new Map([...m].filter(([id]) => held.has(id)));
@@ -132,22 +131,23 @@ function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings, holdings:
     liquidity,
     rates,
     cycles: findCycles(market, values, {
-      maxHops: s.maxHops,
-      feePct: s.feePct,
-      minLiquidity: s.minLiquidityDiv,
-      minHours,
+      maxHops: s.arb.maxHops,
+      feePct: s.arb.feePct,
+      minLiquidity: s.arb.minLiquidityDiv,
+      minHours: hoursFor(s.arb.minActivity),
       minProfit: 0.002,
       limit: 1000,
       touches: held,
     })
-      .map((c) => ({ ...c, plan: planLoop(c, heldQty, values, s.feePct)! }))
+      .map((c) => ({ ...c, plan: planLoop(c, heldQty, values, s.arb.feePct)! }))
       .filter((c) => c.plan)
       .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv)
       .slice(0, 100),
     flips: findFlips(market.pairs.filter((p) => held.has(p.a) || held.has(p.b)), values, raw.hours, {
-      feePct: s.feePct,
-      minLiquidity: s.minLiquidityDiv,
-      minHours,
+      feePct: s.flip.feePct,
+      minLiquidity: s.flip.minLiquidityDiv,
+      minHours: hoursFor(s.flip.minActivity),
+      minCrossings: s.flip.minCrossings,
       limit: 1000,
     })
       .map((f) => ({ ...f, plan: planFlip(f, heldQty, values)! }))

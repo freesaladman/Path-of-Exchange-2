@@ -8,16 +8,34 @@ export const WINDOW_SECS: Record<Exclude<WindowKey, "league">, number> = {
   "30d": 30 * 86_400,
 };
 
-export interface UiSettings {
-  league: string | null;
-  window: WindowKey;
+/** Knobs for the Source tab (and the Portfolio tab's best-route column). */
+export interface SourceSettings {
   /** % lost per trade hop (gold fee, slippage). */
   feePct: number;
   maxHops: number;
   /** Per-hop minimum volume over the window, in divines. */
   minLiquidityDiv: number;
+}
+
+export interface ArbSettings extends SourceSettings {
   /** Minimum share of window hours a pair must have traded (0-1). */
   minActivity: number;
+}
+
+export interface FlipSettings {
+  feePct: number;
+  minLiquidityDiv: number;
+  minActivity: number;
+  /** Times the price must cross its median in the window. */
+  minCrossings: number;
+}
+
+export interface UiSettings {
+  league: string | null;
+  window: WindowKey;
+  source: SourceSettings;
+  arb: ArbSettings;
+  flip: FlipSettings;
   alertArbPct: number;
   alertFlipPct: number;
   alertMinLiquidityDiv: number;
@@ -26,19 +44,38 @@ export interface UiSettings {
 export const DEFAULTS: UiSettings = {
   league: null,
   window: "24h",
-  feePct: 0.5,
-  maxHops: 4,
-  minLiquidityDiv: 20,
-  minActivity: 0.5,
+  source: { feePct: 0.5, maxHops: 4, minLiquidityDiv: 20 },
+  arb: { feePct: 0.5, maxHops: 4, minLiquidityDiv: 20, minActivity: 0.5 },
+  flip: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.25, minCrossings: 3 },
   alertArbPct: 3,
   alertFlipPct: 10,
   alertMinLiquidityDiv: 100,
 };
 
+/** Loads saved settings, carrying the old shared thresholds (one set for every tab) into the per-tab groups. */
 export function parseSettings(raw: string | undefined): UiSettings {
   if (!raw) return DEFAULTS;
   try {
-    return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<UiSettings>) };
+    const p = JSON.parse(raw) as Partial<UiSettings> & { feePct?: number; maxHops?: number; minLiquidityDiv?: number; minActivity?: number };
+    const old = {
+      feePct: p.feePct ?? undefined,
+      maxHops: p.maxHops ?? undefined,
+      minLiquidityDiv: p.minLiquidityDiv ?? undefined,
+      minActivity: p.minActivity ?? undefined,
+    };
+    const defined = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined)) as Partial<T>;
+    return {
+      ...DEFAULTS,
+      league: p.league ?? null,
+      window: p.window ?? DEFAULTS.window,
+      alertArbPct: p.alertArbPct ?? DEFAULTS.alertArbPct,
+      alertFlipPct: p.alertFlipPct ?? DEFAULTS.alertFlipPct,
+      alertMinLiquidityDiv: p.alertMinLiquidityDiv ?? DEFAULTS.alertMinLiquidityDiv,
+      source: { ...DEFAULTS.source, ...defined({ feePct: old.feePct, maxHops: old.maxHops, minLiquidityDiv: old.minLiquidityDiv }), ...p.source },
+      arb: { ...DEFAULTS.arb, ...defined(old), ...p.arb },
+      // Flips keep their own looser default activity; the old shared one was tuned for loops.
+      flip: { ...DEFAULTS.flip, ...defined({ feePct: old.feePct, minLiquidityDiv: old.minLiquidityDiv }), ...p.flip },
+    };
   } catch {
     return DEFAULTS;
   }

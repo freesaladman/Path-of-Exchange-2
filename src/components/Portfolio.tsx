@@ -6,7 +6,7 @@ import { num, pct } from "../format";
 import { lookupNames, parseItemText } from "../itemText";
 import { allItems, BASES, metasByName, nameOf, type BaseKey } from "../names";
 import { valueSeries, type Point } from "../series";
-import type { UiSettings } from "../settings";
+import type { SourceSettings } from "../settings";
 import type { MarketView } from "../useMarket";
 import { Money } from "./Money";
 import { ValueChart, type BaseSeries } from "./Trends";
@@ -14,7 +14,8 @@ import { ValueChart, type BaseSeries } from "./Trends";
 interface Props {
   v: MarketView;
   league: string;
-  settings: UiSettings;
+  /** Shares the Source tab's thresholds. */
+  settings: SourceSettings;
   holdings: Record<string, number>;
   onHoldings: (h: Record<string, number>) => void;
 }

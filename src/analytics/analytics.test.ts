@@ -72,7 +72,7 @@ describe("arbitrage", () => {
 describe("flips", () => {
   it("ranks by net hourly swing times liquidity and drops fee-negative pairs", () => {
     const ps = [pair(D, E, 400, 1000, 0.025), pair(D, C, 25, 1000, 0.001)];
-    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0.5, minLiquidity: 0, minHours: 1, limit: 10 });
+    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0.5, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
     expect(flips).toHaveLength(1);
     expect(flips[0].pair.b).toBe(E);
     expect(flips[0].net).toBeCloseTo(Math.exp(0.05) * 0.995 ** 2 - 1, 6);
@@ -84,7 +84,7 @@ describe("flips need real oscillation", () => {
     const blip = { ...pair(D, E, 400, 1000, 0.05), crossings: 1 };
     const real = pair(D, C, 25, 1000, 0.05);
     const ps = [blip, real];
-    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0, minLiquidity: 0, minHours: 1, limit: 10 });
+    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
     expect(flips.map((f) => f.pair.b)).toEqual([C]);
   });
 });
@@ -163,7 +163,7 @@ describe("reach", () => {
   it("only offers a flip your stack can actually make", () => {
     const ps = [pair(D, E, 400, 1000, 0.025)];
     const v2 = valueAll(buildMarket(ps), D);
-    const [f] = findFlips(ps, v2, 10, { feePct: 0, minLiquidity: 0, minHours: 1, limit: 10 });
+    const [f] = findFlips(ps, v2, 10, { feePct: 0, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
     expect(planFlip(f, new Map([[E, 100]]), v2)).toBeNull(); // 100 ex can't buy 1 div
     const p = planFlip(f, new Map([[E, 800]]), v2)!;
     expect(p.side).toBe(E);

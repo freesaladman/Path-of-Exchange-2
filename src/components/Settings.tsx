@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Status } from "../api";
 import { downloadNames } from "../names";
 import { appVersion, findUpdate, installAndRestart } from "../updater";
+import { Num, Tip } from "./Fields";
 import { DataDirSetting } from "./DataDir";
-import { useEffect } from "react";
 import type { UiSettings } from "../settings";
 
 interface Props {
@@ -12,27 +12,6 @@ interface Props {
   backfillDays: string;
   onChange: (patch: Partial<UiSettings>) => void;
   onRefresh: () => void;
-}
-
-/** A "?" badge that shows a plain-English explanation on hover. */
-export function Tip({ text }: { text: string }) {
-  return (
-    <span className="tip" tabIndex={0} data-tip={text}>
-      ?
-    </span>
-  );
-}
-
-function Num({ label, hint, tip, value, step, onChange }: { label: string; hint: string; tip: string; value: number; step?: number; onChange: (n: number) => void }) {
-  return (
-    <label className="field">
-      <span>
-        {label} <Tip text={tip} />
-      </span>
-      <input type="number" step={step ?? 1} value={value} onChange={(e) => e.target.value !== "" && onChange(Number(e.target.value))} />
-      <small>{hint}</small>
-    </label>
-  );
 }
 
 export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props) {
@@ -68,13 +47,7 @@ export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props
 
   return (
     <section className="settings">
-      <h3>Analysis</h3>
-      <div className="grid">
-        <Num label="Fee per hop (%)" tip="Every trade on the exchange costs a little: the gold fee, plus usually getting a slightly worse rate than the average. This setting knocks that % off each trade in a route or loop. Example: at 0.5%, a 3-trade loop must make more than ~1.5% just to break even. Raise it to only see opportunities that clear a bigger safety margin." hint="Haircut per trade for gold fees and slippage" value={s.feePct} step={0.1} onChange={(feePct) => onChange({ feePct })} />
-        <Num label="Max hops" tip="The most trades in a row the app will chain together, e.g. Chaos → Exalted → Omen → Divine is 3 hops. More hops can find better routes but each one adds fees and risk that a price moves while you're mid-way. 3 or 4 is sensible." hint="Longest arbitrage loop / conversion route (3-5)" value={s.maxHops} onChange={(maxHops) => onChange({ maxHops: Math.min(5, Math.max(3, maxHops)) })} />
-        <Num label="Min volume per hop (div)" tip="Ignores any market that traded less than this much (in divines) during the selected window. Thin markets show fake-looking deals because one odd trade sets the price, and you can't actually trade much in them. Raise it for safer, bigger markets; lower it to see more niche items." hint="Ignore pairs that traded less than this over the window" value={s.minLiquidityDiv} onChange={(minLiquidityDiv) => onChange({ minLiquidityDiv })} />
-        <Num label="Min activity (%)" tip="A market must have traded in at least this share of the window's hours to count. At 50% on a 24h window, a pair needs trades in 12+ different hours. Filters out markets that only woke up once, which is where most bogus prices come from." hint="Pairs must have traded in this share of the window's hours" value={Math.round(s.minActivity * 100)} onChange={(p) => onChange({ minActivity: Math.min(100, Math.max(0, p)) / 100 })} />
-      </div>
+      <p className="muted small">Thresholds live on each tab (Source, Arbitrage, Flips) under its own Settings.</p>
 
       <h3>In-app alerts</h3>
       <div className="grid">

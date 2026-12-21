@@ -5,6 +5,8 @@ import { num, pct, rateText } from "../format";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 import { Money } from "./Money";
+import { ArbSettingsPanel } from "./Fields";
+import type { ArbSettings } from "../settings";
 import { SearchBox, useSorted, useTypeToSearch } from "./table";
 
 type Loop = Cycle & { plan: LoopPlan };
@@ -75,7 +77,7 @@ export function CycleList({ v, cycles }: { v: MarketView; cycles: Loop[] }) {
   );
 }
 
-export function Arbitrage({ v }: { v: MarketView }) {
+export function Arbitrage({ v, settings, onSettings }: { v: MarketView; settings: ArbSettings; onSettings: (p: Partial<ArbSettings>) => void }) {
   const [query, setQuery, ref] = useTypeToSearch();
   const [hideSuspect, setHideSuspect] = useState(true);
   const [safeOnly, setSafeOnly] = useState(false);
@@ -89,9 +91,17 @@ export function Arbitrage({ v }: { v: MarketView }) {
     );
   }, [v, query, hideSuspect, safeOnly]);
 
-  if (!v.held.size) return <p className="muted">Loops are limited to what you hold. Add holdings on the Portfolio tab first.</p>;
+  const panel = <ArbSettingsPanel s={settings} onChange={onSettings} />;
+  if (!v.held.size)
+    return (
+      <section>
+        {panel}
+        <p className="muted">Loops are limited to what you hold. Add holdings on the Portfolio tab first.</p>
+      </section>
+    );
   return (
     <section>
+      {panel}
       <p className="muted">
         Trade loops you can start with your own stock that come back with more than they started with, at the window's median prices and after the per-hop fee.
         Pairs priced far off the consensus (fat-finger fills, dumped markets) are dropped. These are leads to check on the exchange, not guaranteed fills.

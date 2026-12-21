@@ -1,10 +1,12 @@
 import type { Flip } from "../analytics/flips";
 import type { FlipPlan } from "../analytics/reach";
-import { num, pct, rateText } from "../format";
+import { limitText, num, pct } from "../format";
 import { Money } from "./Money";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 import { useMemo } from "react";
+import { FlipSettingsPanel } from "./Fields";
+import type { FlipSettings } from "../settings";
 import { SearchBox, useSorted, useTypeToSearch } from "./table";
 
 type FlipRow = Flip & { plan: FlipPlan };
@@ -23,8 +25,8 @@ export function FlipList({ v, flips }: { v: MarketView; flips: FlipRow[] }) {
       <thead>
         <tr>
           <Th k="pair" label="Pair" />
-          <th title="Buy about here (one std dev below the average)">Buy at</th>
-          <th title="Sell about here (one std dev above)">Sell at</th>
+          <th title="Place your buy at this price or lower. Anything cheaper is a better fill, so a rate well under this is a strong signal to place the order.">Buy at</th>
+          <th title="Place your sell at this price or higher.">Sell at</th>
           <Th k="net" label="Net" right title="Typical round-trip after two hops of fees" />
           <Th k="range" label="Range" right title="Lowest to highest hourly price in the window, including one-offs and drift" />
           <Th k="liquidity" label="Volume" right />
@@ -44,8 +46,8 @@ export function FlipList({ v, flips }: { v: MarketView; flips: FlipRow[] }) {
               <td>
                 {a} / {b}
               </td>
-              <td className="small">{rateText(f.pair.mid * s, a, b)}</td>
-              <td className="small">{rateText(f.pair.mid / s, a, b)}</td>
+              <td className="small">{limitText(f.pair.mid * s, a, b, "buy")}</td>
+              <td className="small">{limitText(f.pair.mid / s, a, b, "sell")}</td>
               <td className="r good">{pct(f.net)}</td>
               <td className="r muted">{pct(f.range, 0)}</td>
               <td className="r">
@@ -66,18 +68,25 @@ export function FlipList({ v, flips }: { v: MarketView; flips: FlipRow[] }) {
   );
 }
 
-export function Flips({ v }: { v: MarketView }) {
+export function Flips({ v, settings, onSettings }: { v: MarketView; settings: FlipSettings; onSettings: (p: Partial<FlipSettings>) => void }) {
   const [query, setQuery, ref] = useTypeToSearch();
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return v.flips.filter((f) => !q || [f.pair.a, f.pair.b].some((id) => nameOf(v.metaOf(id)).toLowerCase().includes(q)));
   }, [v, query]);
-  if (!v.held.size) return <p className="muted">Flips are limited to what you hold. Add holdings on the Portfolio tab first.</p>;
+  const panel = <FlipSettingsPanel s={settings} onChange={onSettings} />;
+  if (!v.held.size)
+    return (
+      <section>
+        {panel}
+        <p className="muted">Flips are limited to what you hold. Add holdings on the Portfolio tab first.</p>
+      </section>
+    );
   return (
     <section>
+      {panel}
       <p className="muted">
-        Pairs involving something you hold whose hourly price swings enough to buy low and sell back high on the same pair. "Buy at" places your A→B order when B is cheap;
-        "Sell at" places B→A when B is dear. Only flips your stack can make, where the price really goes back and forth (a single dip that recovered doesn't count), ranked by your expected profit.
+        Pairs involving something you hold whose hourly price swings enough to buy low and sell back high on the same pair. "Buy at" is a ceiling: place your A→B order at that price or lower (the in-game rate is often a bit lower, which is better). "Sell at" is a floor for your B→A order. Only flips your stack can make, where the price really goes back and forth (a single dip that recovered doesn't count), ranked by your expected profit.
       </p>
       <div className="row">
         <SearchBox query={query} setQuery={setQuery} inputRef={ref} placeholder="Filter by item…" count={shown.length} total={v.flips.length} />

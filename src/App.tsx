@@ -12,7 +12,7 @@ import { Trends } from "./components/Trends";
 import { ago, num, pct, when } from "./format";
 import { BASES, nameOf, loadStoredNames } from "./names";
 import { Money, MoneyLegend } from "./components/Money";
-import { parseSettings, type UiSettings, type WindowKey } from "./settings";
+import { parseSettings, type ArbSettings, type FlipSettings, type SourceSettings, type UiSettings, type WindowKey } from "./settings";
 import { useMarket, type MarketView } from "./useMarket";
 
 const TABS = ["Overview", "Portfolio", "Source", "Arbitrage", "Flips", "Trends", "Settings"] as const;
@@ -69,6 +69,8 @@ export default function App() {
       api.setSetting("ui", JSON.stringify(next));
       return next;
     });
+
+  const patchTab = <K extends "source" | "arb" | "flip">(key: K) => (patch: Partial<UiSettings[K]>) => update({ [key]: { ...s![key], ...patch } } as Partial<UiSettings>);
 
   const tracked = status?.leagues.filter((l) => l.tracked) ?? [];
   const league = tracked.find((l) => l.name === s?.league) ?? tracked[0];
@@ -182,15 +184,15 @@ export default function App() {
         ) : tab === "Overview" ? (
           <Overview v={view} go={setTab} />
         ) : tab === "Arbitrage" ? (
-          <Arbitrage v={view} />
+          <Arbitrage v={view} settings={s.arb} onSettings={patchTab("arb") as (p: Partial<ArbSettings>) => void} />
         ) : tab === "Flips" ? (
-          <Flips v={view} />
+          <Flips v={view} settings={s.flip} onSettings={patchTab("flip") as (p: Partial<FlipSettings>) => void} />
         ) : tab === "Trends" ? (
           <Trends v={view} league={league!.name} />
         ) : tab === "Source" ? (
-          <Source v={view} settings={s} holdings={holdings} />
+          <Source v={view} settings={s.source} onSettings={patchTab("source") as (p: Partial<SourceSettings>) => void} holdings={holdings} />
         ) : (
-          <Portfolio v={view} league={league!.name} settings={s} holdings={holdings} onHoldings={setHoldings} />
+          <Portfolio v={view} league={league!.name} settings={s.source} holdings={holdings} onHoldings={setHoldings} />
         )}
       </main>
 

@@ -85,3 +85,5 @@ input.search { width: 320px; }
 .modal { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px; width: 520px; max-width: 92vw; }
 .update-bar { display: flex; gap: 10px; align-items: center; padding: 8px 16px; background: #13241a; border-bottom: 1px solid #2c5a3a; }
 code { font-family: ui-monospace, Consolas, monospace; color: var(--text); }
+.tab-settings { margin: 0 0 12px; }
+.tab-settings summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
