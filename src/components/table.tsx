@@ -86,3 +86,25 @@ export function SearchBox({ query, setQuery, inputRef, placeholder, count, total
     </>
   );
 }
+
+export const PAGE_SIZE = 50;
+
+/** Pages a (already sorted) list. Sorting happens before this, so it always covers every row. */
+export function usePager(total: number, size = PAGE_SIZE) {
+  const [page, setPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(total / size));
+  const at = Math.min(page, pages - 1);
+  const Pager = () =>
+    pages > 1 ? (
+      <div className="pager">
+        <button disabled={at === 0} onClick={() => setPage(0)}>«</button>
+        <button disabled={at === 0} onClick={() => setPage(at - 1)}>‹</button>
+        <span className="muted small">
+          Page {at + 1} of {pages} · {at * size + 1}-{Math.min(total, (at + 1) * size)} of {total}
+        </span>
+        <button disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>›</button>
+        <button disabled={at >= pages - 1} onClick={() => setPage(pages - 1)}>»</button>
+      </div>
+    ) : null;
+  return { start: at * size, end: (at + 1) * size, Pager };
+}

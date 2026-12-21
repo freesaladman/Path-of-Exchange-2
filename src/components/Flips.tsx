@@ -7,20 +7,22 @@ import type { MarketView } from "../useMarket";
 import { useMemo } from "react";
 import { FlipSettingsPanel } from "./Fields";
 import type { FlipSettings } from "../settings";
-import { SearchBox, useSorted, useTypeToSearch } from "./table";
+import { SearchBox, usePager, useSorted, useTypeToSearch } from "./table";
 
 type FlipRow = Flip & { plan: FlipPlan };
 type FlipKey = "pair" | "net" | "range" | "liquidity" | "activity" | "gain";
 
-export function FlipList({ v, flips }: { v: MarketView; flips: FlipRow[] }) {
+export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[]; paged?: boolean }) {
   const { sorted, Th } = useSorted<FlipRow, FlipKey>(
     flips,
     (f, k) => (k === "gain" ? f.plan.gainDiv : k === "pair" ? nameOf(v.metaOf(f.pair.a)) + nameOf(v.metaOf(f.pair.b)) : f[k]),
     { key: "gain", desc: true },
   );
+  const pager = usePager(sorted.length, paged ? undefined : Infinity);
   if (v.hours < 2) return <p className="muted">Flips need a window of at least a few hours to measure price swings.</p>;
   if (!flips.length) return <p className="muted">No flips your stacks can make clear the filters in this window.</p>;
   return (
+    <>
     <table>
       <thead>
         <tr>
@@ -36,7 +38,7 @@ export function FlipList({ v, flips }: { v: MarketView; flips: FlipRow[] }) {
         </tr>
       </thead>
       <tbody>
-        {sorted.map((f) => {
+        {sorted.slice(pager.start, pager.end).map((f) => {
           const a = nameOf(v.metaOf(f.pair.a));
           const b = nameOf(v.metaOf(f.pair.b));
           const s = Math.exp(f.pair.sigma);
@@ -65,6 +67,8 @@ export function FlipList({ v, flips }: { v: MarketView; flips: FlipRow[] }) {
         })}
       </tbody>
     </table>
+    <pager.Pager />
+    </>
   );
 }
 
@@ -91,7 +95,7 @@ export function Flips({ v, settings, onSettings }: { v: MarketView; settings: Fl
       <div className="row">
         <SearchBox query={query} setQuery={setQuery} inputRef={ref} placeholder="Filter by item…" count={shown.length} total={v.flips.length} />
       </div>
-      <FlipList v={v} flips={shown} />
+      <FlipList v={v} flips={shown} paged />
     </section>
   );
 }

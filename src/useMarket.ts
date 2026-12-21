@@ -141,8 +141,7 @@ function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings, holdings:
     })
       .map((c) => ({ ...c, plan: planLoop(c, heldQty, values, s.arb.feePct)! }))
       .filter((c) => c.plan)
-      .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv)
-      .slice(0, 100),
+      .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv),
     flips: findFlips(market.pairs.filter((p) => held.has(p.a) || held.has(p.b)), values, raw.hours, {
       feePct: s.flip.feePct,
       minLiquidity: s.flip.minLiquidityDiv,
@@ -152,8 +151,7 @@ function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings, holdings:
     })
       .map((f) => ({ ...f, plan: planFlip(f, heldQty, values)! }))
       .filter((f) => f.plan)
-      .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv)
-      .slice(0, 100),
+      .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv),
     trends: rankTrends(sideValues(raw.start), onlyHeld(sideValues(raw.end)), liquidity, 0),
   };
 }

@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { api, type Status } from "../api";
 import { downloadNames } from "../names";
-import { appVersion, findUpdate, installAndRestart } from "../updater";
 import { Num, Tip } from "./Fields";
 import { DataDirSetting } from "./DataDir";
 import type { UiSettings } from "../settings";
@@ -17,23 +16,6 @@ interface Props {
 export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props) {
   const [names, setNames] = useState<string>("");
   const [days, setDays] = useState(backfillDays);
-  const [version, setVersion] = useState("");
-  const [updateMsg, setUpdateMsg] = useState("");
-  useEffect(() => {
-    appVersion().then(setVersion);
-  }, []);
-  const checkUpdates = async () => {
-    setUpdateMsg("Checking…");
-    try {
-      const u = await findUpdate();
-      if (!u) return setUpdateMsg("You're on the latest version.");
-      setUpdateMsg(`Installing ${u.version}…`);
-      await installAndRestart(u, (p) => setUpdateMsg(`Downloading ${u.version}… ${p}%`));
-    } catch (e) {
-      setUpdateMsg(`Couldn't check: ${e}`);
-    }
-  };
-
   const refreshNames = async () => {
     setNames("Downloading…");
     try {
@@ -57,7 +39,7 @@ export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props
       </div>
 
       <h3>Data</h3>
-      <div className="grid">
+      <div className="stack">
         <DataDirSetting status={status} onChange={() => window.location.reload()} />
         <label className="field">
           <span>
@@ -90,10 +72,6 @@ export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props
       </p>
       <p className="muted small">Database: {status.dbPath}</p>
 
-      <h3>Updates</h3>
-      <p>
-        Version {version} <button onClick={checkUpdates}>Check for updates</button> <span className="muted small">{updateMsg}</span>
-      </p>
     </section>
   );
 }

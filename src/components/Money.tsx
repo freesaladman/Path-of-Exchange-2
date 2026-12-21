@@ -1,25 +1,42 @@
 import { num } from "../format";
 import type { MarketView } from "../useMarket";
 
-/** One amount shown in Divine, Exalted and Chaos side by side (green / yellow / blue). */
+type Unit = { key: "div" | "ex" | "c"; cls: string; worth: number };
+
+/** Green / yellow / blue, most valuable unit first (so Chaos comes before Exalted while it's worth more). */
+function units(rates?: { ex: number; c: number }): Unit[] {
+  const all: Unit[] = [
+    { key: "div", cls: "m-div", worth: 1 },
+    { key: "ex", cls: "m-ex", worth: rates?.ex ?? 0 },
+    { key: "c", cls: "m-c", worth: rates?.c ?? 0 },
+  ];
+  return rates ? all.sort((a, b) => b.worth - a.worth) : all;
+}
+
+/** One amount shown in Divine, Exalted and Chaos side by side, most valuable unit first. */
 export function Money({ v, div }: { v: MarketView; div: number }) {
   const { ex, c } = v.rates;
+  const amount = { div, ex: div / ex, c: div / c };
   return (
     <span className="money" title={`${num(div)} div · ${num(div / ex)} ex · ${num(div / c)} c`}>
-      <span className="m-div">{num(div)}</span>
-      <span className="m-ex">{num(div / ex)}</span>
-      <span className="m-c">{num(div / c)}</span>
+      {units(v.rates).map((u) => (
+        <span key={u.key} className={u.cls}>
+          {num(amount[u.key])}
+        </span>
+      ))}
     </span>
   );
 }
 
-/** Colour key for the three units. */
-export function MoneyLegend() {
+/** Colour key for the three units, in the same order as the amounts. */
+export function MoneyLegend({ rates }: { rates?: { ex: number; c: number } }) {
   return (
     <span className="money legend">
-      <span className="m-div">div</span>
-      <span className="m-ex">ex</span>
-      <span className="m-c">c</span>
+      {units(rates).map((u) => (
+        <span key={u.key} className={u.cls}>
+          {u.key}
+        </span>
+      ))}
     </span>
   );
 }

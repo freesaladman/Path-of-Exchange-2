@@ -7,21 +7,23 @@ import type { MarketView } from "../useMarket";
 import { Money } from "./Money";
 import { ArbSettingsPanel } from "./Fields";
 import type { ArbSettings } from "../settings";
-import { SearchBox, useSorted, useTypeToSearch } from "./table";
+import { SearchBox, usePager, useSorted, useTypeToSearch } from "./table";
 
 type Loop = Cycle & { plan: LoopPlan };
 type LoopKey = "profit" | "worst" | "bottleneck" | "hops" | "gain";
 
-export function CycleList({ v, cycles }: { v: MarketView; cycles: Loop[] }) {
+export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[]; paged?: boolean }) {
   const { sorted, Th } = useSorted<Loop, LoopKey>(
     cycles,
     (c, k) => (k === "gain" ? c.plan.gainDiv : k === "hops" ? c.edges.length : c[k]),
     { key: "gain", desc: true },
   );
+  const pager = usePager(sorted.length, paged ? undefined : Infinity);
   if (!cycles.length)
     return <p className="muted">No loops you can start with what you hold clear the filters in this window. Try a longer window or a lower minimum volume.</p>;
   const name = (id: number) => nameOf(v.metaOf(id));
   return (
+    <>
     <table>
       <thead>
         <tr>
@@ -34,7 +36,7 @@ export function CycleList({ v, cycles }: { v: MarketView; cycles: Loop[] }) {
         </tr>
       </thead>
       <tbody>
-        {sorted.map((c) => {
+        {sorted.slice(pager.start, pager.end).map((c) => {
           // Show the loop from the item you start with.
           const k = c.edges.findIndex((e) => e.from === c.plan.start);
           const edges = [...c.edges.slice(k), ...c.edges.slice(0, k)];
@@ -74,6 +76,8 @@ export function CycleList({ v, cycles }: { v: MarketView; cycles: Loop[] }) {
         })}
       </tbody>
     </table>
+    <pager.Pager />
+    </>
   );
 }
 
@@ -115,7 +119,7 @@ export function Arbitrage({ v, settings, onSettings }: { v: MarketView; settings
           <input type="checkbox" checked={safeOnly} onChange={(e) => setSafeOnly(e.target.checked)} /> Profitable in the bad case
         </label>
       </div>
-      <CycleList v={v} cycles={shown} />
+      <CycleList v={v} cycles={shown} paged />
     </section>
   );
 }

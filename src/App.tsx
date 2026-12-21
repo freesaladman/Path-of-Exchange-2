@@ -5,6 +5,7 @@ import { findUpdate, installAndRestart } from "./updater";
 import { api, type Status } from "./api";
 import { CycleList, Arbitrage } from "./components/Arbitrage";
 import { FlipList, Flips } from "./components/Flips";
+import { AppUpdater } from "./components/AppUpdater";
 import { Portfolio } from "./components/Portfolio";
 import { Settings } from "./components/Settings";
 import { Source } from "./components/Source";
@@ -138,7 +139,7 @@ export default function App() {
             </button>
           ))}
         </div>
-        <MoneyLegend />
+        <MoneyLegend rates={view?.rates} />
         <span className="spacer" />
         <SyncPill status={status} onSync={() => api.syncNow()} />
       </header>
@@ -196,7 +197,10 @@ export default function App() {
         )}
       </main>
 
-      <footer>This product isn't affiliated with or endorsed by Grinding Gear Games in any way. Data: pathofexile.com currency exchange API (hourly, ~1h behind).</footer>
+      <footer>
+        <span>This product isn't affiliated with or endorsed by Grinding Gear Games in any way. Data: pathofexile.com currency exchange API (hourly, ~1h behind).</span>
+        <AppUpdater />
+      </footer>
     </div>
   );
 }
