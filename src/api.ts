@@ -22,6 +22,11 @@ export interface LeagueInfo {
 
 export interface Status {
   dbPath: string;
+  dataDir: string;
+  /** No data folder chosen yet (first launch). */
+  needsSetup: boolean;
+  /** POEX_DB is set, so the folder can't be changed in the app. */
+  dbFromEnv: boolean;
   sync: SyncStatus;
   leagues: LeagueInfo[];
 }
@@ -45,5 +50,6 @@ export const api = {
   setSetting: (key: string, value: string) => invoke<void>("set_setting", { key, value }),
   holdings: () => invoke<Record<string, number>>("holdings"),
   setHolding: (meta: string, qty: number) => invoke<void>("set_holding", { meta, qty }),
+  setDataDir: (dir: string) => invoke<string>("set_data_dir", { dir }),
   onSync: (cb: (s: SyncStatus) => void) => listen<SyncStatus>("sync-status", (e) => cb(e.payload)),
 };

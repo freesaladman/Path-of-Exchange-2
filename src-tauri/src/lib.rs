@@ -1,9 +1,10 @@
 mod api;
 mod db;
+mod storage;
 mod sync;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
@@ -13,8 +14,6 @@ use tokio::sync::Notify;
 use db::{Db, LeagueInfo, PairRow, SeriesRow};
 use sync::{Shared, SyncStatus};
 
-const DB_FILE: &str = "path-of-exchange-2.sqlite";
-
 type Res<T> = Result<T, String>;
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -23,13 +22,17 @@ fn err(e: impl std::fmt::Display) -> String {
 
 struct AppState {
     shared: Arc<Shared>,
-    db_path: PathBuf,
+    location: Mutex<storage::Location>,
+    config_dir: PathBuf,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Status {
     db_path: String,
+    data_dir: String,
+    needs_setup: bool,
+    db_from_env: bool,
     sync: SyncStatus,
     leagues: Vec<LeagueInfo>,
 }
@@ -47,8 +50,12 @@ fn league_id(db: &Db, name: &str) -> Res<i64> {
 #[tauri::command]
 fn status(state: State<AppState>) -> Res<Status> {
     let leagues = state.shared.db.lock().unwrap().leagues().map_err(err)?;
+    let loc = state.location.lock().unwrap().clone();
     Ok(Status {
-        db_path: state.db_path.display().to_string(),
+        db_path: loc.db_path.display().to_string(),
+        data_dir: loc.db_path.parent().map(|p| p.display().to_string()).unwrap_or_default(),
+        needs_setup: loc.needs_setup,
+        db_from_env: loc.from_env,
         sync: state.shared.status.lock().unwrap().clone(),
         leagues,
     })
@@ -111,53 +118,59 @@ fn set_holding(state: State<AppState>, meta: String, qty: f64) -> Res<()> {
     state.shared.db.lock().unwrap().set_holding(&meta, qty).map_err(err)
 }
 
-/// Portable DB location: beside the executable (beside the .app bundle on macOS).
-/// Falls back to the OS app-data dir when that folder isn't writable (e.g. Program Files,
-/// or a quarantined/translocated .app). POEX_DB overrides both.
-fn db_path(app: &tauri::App) -> PathBuf {
-    if let Ok(p) = std::env::var("POEX_DB") {
-        return PathBuf::from(p);
+/// Moves (or points) the database to `dir` and remembers it for future launches and
+/// installs. If `dir` already holds a database (e.g. after a reinstall), that one is used
+/// as-is; otherwise the current one is copied there.
+#[tauri::command]
+fn set_data_dir(state: State<AppState>, dir: String) -> Res<String> {
+    let dir = PathBuf::from(dir);
+    let mut loc = state.location.lock().unwrap();
+    if loc.from_env {
+        return Err("The data location is fixed by the POEX_DB environment variable.".into());
     }
-    let portable = std::env::current_exe().ok().and_then(|exe| {
-        let mut dir = exe.parent()?.to_path_buf();
-        if dir.ends_with("Contents/MacOS") {
-            let bundle = dir.parent()?.parent()?;
-            if bundle.extension().is_some_and(|e| e == "app") {
-                dir = bundle.parent()?.to_path_buf();
-            }
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    let target = dir.join(storage::DB_FILE);
+    if target != loc.db_path {
+        let mut db = state.shared.db.lock().unwrap();
+        if !target.exists() {
+            db.copy_to(&target).map_err(err)?;
         }
-        writable(&dir).then(|| dir.join(DB_FILE))
-    });
-    portable.unwrap_or_else(|| {
-        let dir = app.path().app_data_dir().expect("no app data dir");
-        let _ = std::fs::create_dir_all(&dir);
-        dir.join(DB_FILE)
+        *db = Db::open(&target).map_err(err)?;
+    }
+    storage::save(&state.config_dir, &dir).map_err(err)?;
+    let old = std::mem::replace(&mut *loc, storage::Location { db_path: target.clone(), needs_setup: false, from_env: false });
+    drop(loc);
+    state.shared.wake.notify_one();
+    Ok(if old.db_path != target && old.db_path.exists() {
+        format!("Now using {}. The old copy at {} was left in place; delete it if you don't need it.", target.display(), old.db_path.display())
+    } else {
+        format!("Now using {}.", target.display())
     })
-}
-
-fn writable(dir: &Path) -> bool {
-    let probe = dir.join(".poex-write-test");
-    let ok = std::fs::write(&probe, b"").is_ok();
-    let _ = std::fs::remove_file(&probe);
-    ok
 }
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let path = db_path(app);
+            let config_dir = app.path().app_config_dir()?;
+            let location = storage::resolve(&config_dir, &app.path().app_data_dir()?);
+            if let Some(dir) = location.db_path.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
             let shared = Arc::new(Shared {
-                db: Mutex::new(Db::open(&path)?),
+                db: Mutex::new(Db::open(&location.db_path)?),
                 status: Mutex::new(SyncStatus { phase: "starting".into(), ..Default::default() }),
                 wake: Notify::new(),
                 client: api::Client::new()?,
             });
             tauri::async_runtime::spawn(sync::run(shared.clone(), app.handle().clone()));
-            app.manage(AppState { shared, db_path: path });
+            app.manage(AppState { shared, location: Mutex::new(location), config_dir });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, set_tracked, sync_now, window, series, settings, set_setting, holdings, set_holding
+            status, set_tracked, sync_now, window, series, settings, set_setting, holdings, set_holding, set_data_dir
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

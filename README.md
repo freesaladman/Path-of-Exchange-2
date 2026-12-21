@@ -34,6 +34,23 @@ npm test                # analytics tests
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-**Where the data lives.** The DB file `path-of-exchange-2.sqlite` sits next to the executable (next to the `.app` on macOS), so the app is portable. If that folder isn't writable (Program Files, or a quarantined `.app`), it falls back to the OS app-data folder. You can set `POEX_DB=/path/to/file.sqlite` to override both. Settings and holdings live in the same file.
+**Where the data lives.** On first launch the app asks which folder to use for its database (`path-of-exchange-2.sqlite`, roughly 3 MB per tracked day). The choice is saved in the OS config folder, outside the app, so updates and reinstalls keep using it. You can move the data later under **Settings → Data folder**; moving copies the database. Setting `POEX_DB=/path/to/file.sqlite` overrides all of this. Settings and holdings live in the same file.
+
+## Installing
+
+Grab the installer for your OS from [Releases](https://github.com/freesaladman/Path-of-Exchange-2/releases):
+
+- **Windows**: `…_x64-setup.exe`. The builds are unsigned, so SmartScreen may say "unknown publisher": click More info → Run anyway.
+- **macOS** (Apple Silicon and Intel): `….dmg`, then drag the app into Applications. The first time, right-click the app → Open, or run `xattr -cr "/Applications/Path of Exchange 2.app"`.
+
+Installed copies check for new releases on launch and offer **Update & restart**. You can also check by hand in Settings.
+
+## Releasing
+
+1. Bump `version` in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
+2. Merge to `main`, then tag it: `git tag v0.2.0 && git push origin v0.2.0`.
+3. The `release` workflow builds Windows and macOS (universal) installers, signs the update bundles, and publishes a GitHub Release with `latest.json`, which is what installed apps update from.
+
+The update-signing key lives at `~/.tauri/poex.key` (never in the repo) and as the `TAURI_SIGNING_PRIVATE_KEY` repo secret. If it's lost, installed copies can't verify new updates, so back it up.
 
 Item names come from the community game-data export ([repoe-fork](https://repoe-fork.github.io/poe2/)). A snapshot ships in `src/data/items.json`. To update it, use **Settings → Refresh item names**, or run `npm run gen:items`.

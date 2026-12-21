@@ -70,13 +70,6 @@ impl Bar {
         (self.sum_ln / self.hours.max(1) as f64).exp()
     }
 
-    /// Standard deviation of ln(hourly VWAP) across the bar's hours.
-    pub fn sigma(&self) -> f64 {
-        let h = self.hours.max(1) as f64;
-        let mean = self.sum_ln / h;
-        (self.sum_ln2 / h - mean * mean).max(0.0).sqrt()
-    }
-
     /// The same market seen from the other side (A per B).
     pub fn inverted(&self) -> Self {
         Bar {
@@ -207,6 +200,12 @@ impl Db {
             let (id, meta) = row?;
             self.item_ids.insert(meta, id);
         }
+        Ok(())
+    }
+
+    /// Writes a compact copy of the whole database to `path`.
+    pub fn copy_to(&self, path: &Path) -> Result<()> {
+        self.conn.execute("VACUUM INTO ?1", [path.to_string_lossy()])?;
         Ok(())
     }
 

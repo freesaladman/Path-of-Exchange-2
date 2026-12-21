@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Update } from "@tauri-apps/plugin-updater";
+import { DataDirSetup } from "./components/DataDir";
+import { findUpdate, installAndRestart } from "./updater";
 import { api, type Status } from "./api";
 import { CycleList, Arbitrage } from "./components/Arbitrage";
 import { FlipList, Flips } from "./components/Flips";
@@ -32,6 +35,15 @@ export default function App() {
   const seen = useRef(new Set<string>());
 
   const refresh = useCallback(() => api.status().then(setStatus), []);
+
+  // Check GitHub Releases for a newer version once at launch.
+  const [newVersion, setNewVersion] = useState<Update | null>(null);
+  const [updating, setUpdating] = useState<string | null>(null);
+  useEffect(() => {
+    findUpdate()
+      .then(setNewVersion)
+      .catch(() => {}); // Offline or no releases yet: stay quiet; Settings has a manual check.
+  }, []);
 
   useEffect(() => {
     api.settings().then((kv) => {
@@ -87,6 +99,28 @@ export default function App() {
 
   return (
     <div className="app">
+      {status.needsSetup && <DataDirSetup status={status} onDone={() => window.location.reload()} />}
+      {newVersion && (
+        <div className="update-bar">
+          <span>
+            Version <b>{newVersion.version}</b> is available.
+          </span>
+          <button
+            disabled={updating !== null}
+            onClick={() => {
+              setUpdating("Downloading…");
+              installAndRestart(newVersion, (p) => setUpdating(`Downloading… ${p}%`)).catch((e) => setUpdating(`Update failed: ${e}`));
+            }}
+          >
+            Update & restart
+          </button>
+          <span className="muted small">{updating}</span>
+          <span className="spacer" />
+          <button className="link" onClick={() => setNewVersion(null)}>
+            later
+          </button>
+        </div>
+      )}
       <header>
         <h1>Path of Exchange 2</h1>
         <select value={league?.name ?? ""} onChange={(e) => update({ league: e.target.value })}>

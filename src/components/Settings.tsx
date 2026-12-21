@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { api, type Status } from "../api";
 import { downloadNames } from "../names";
+import { appVersion, findUpdate, installAndRestart } from "../updater";
+import { DataDirSetting } from "./DataDir";
+import { useEffect } from "react";
 import type { UiSettings } from "../settings";
 
 interface Props {
@@ -35,6 +38,22 @@ function Num({ label, hint, tip, value, step, onChange }: { label: string; hint:
 export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props) {
   const [names, setNames] = useState<string>("");
   const [days, setDays] = useState(backfillDays);
+  const [version, setVersion] = useState("");
+  const [updateMsg, setUpdateMsg] = useState("");
+  useEffect(() => {
+    appVersion().then(setVersion);
+  }, []);
+  const checkUpdates = async () => {
+    setUpdateMsg("Checking…");
+    try {
+      const u = await findUpdate();
+      if (!u) return setUpdateMsg("You're on the latest version.");
+      setUpdateMsg(`Installing ${u.version}…`);
+      await installAndRestart(u, (p) => setUpdateMsg(`Downloading ${u.version}… ${p}%`));
+    } catch (e) {
+      setUpdateMsg(`Couldn't check: ${e}`);
+    }
+  };
 
   const refreshNames = async () => {
     setNames("Downloading…");
@@ -66,6 +85,7 @@ export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props
 
       <h3>Data</h3>
       <div className="grid">
+        <DataDirSetting status={status} onChange={() => window.location.reload()} />
         <label className="field">
           <span>
             Backfill (days) <Tip text="How much history to download for a tracked league, counting back from now. It never goes earlier than the league's start. More history means longer charts and better trend stats, at about 3 MB per day." />
@@ -96,6 +116,11 @@ export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props
         <button onClick={refreshNames}>Refresh item names</button> <Tip text="Downloads the latest item names from the community game-data export. Use it after a patch or new league adds items, if some show up with odd names." /> <span className="muted small">{names}</span>
       </p>
       <p className="muted small">Database: {status.dbPath}</p>
+
+      <h3>Updates</h3>
+      <p>
+        Version {version} <button onClick={checkUpdates}>Check for updates</button> <span className="muted small">{updateMsg}</span>
+      </p>
     </section>
   );
 }

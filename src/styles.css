@@ -81,3 +81,7 @@ input.search { width: 320px; }
 .m-ex { color: #d4a84c; }
 .m-c { color: #5aa6e8; }
 .banner-bad { background: #2a1513; border: 1px solid var(--bad); color: var(--bad); border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+.modal-back { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; z-index: 20; }
+.modal { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px; width: 520px; max-width: 92vw; }
+.update-bar { display: flex; gap: 10px; align-items: center; padding: 8px 16px; background: #13241a; border-bottom: 1px solid #2c5a3a; }
+code { font-family: ui-monospace, Consolas, monospace; color: var(--text); }

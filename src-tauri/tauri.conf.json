@@ -10,12 +10,49 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Path of Exchange 2", "width": 1280, "height": 840, "minWidth": 900, "minHeight": 600 }],
-    "security": { "csp": null }
+    "windows": [
+      {
+        "title": "Path of Exchange 2",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 900,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
-    "targets": "all",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+    "targets": [
+      "nsis",
+      "app",
+      "dmg"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "createUpdaterArtifacts": true,
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUzNTlBQUYzNDY2N0FGQUMKUldTc3IyZEc4NnBaVS9KRCtDYWNwU1hDRllYRW9NeXc3MjAxVy9nbjJvZE8zOU1qdkNheG1TVVUK",
+      "endpoints": [
+        "https://github.com/freesaladman/Path-of-Exchange-2/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
