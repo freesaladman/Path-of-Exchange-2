@@ -32,33 +32,20 @@ pub struct Market {
     pub market_pair: [String; 2],
     pub volume_traded: HashMap<String, i64>,
     pub highest_stock: HashMap<String, i64>,
-    pub lowest_ratio: HashMap<String, i64>,
-    pub highest_ratio: HashMap<String, i64>,
 }
 
 impl Market {
-    /// Converts to a bar with rates as "pair[1] per pair[0]". None when the market had no
-    /// trades or no usable ratio.
+    /// Converts to an hourly bar with rates as "pair[1] per pair[0]", priced by VWAP.
+    /// None when either side has no volume.
     pub fn to_bar(&self) -> Option<Bar> {
         let [a, b] = &self.market_pair;
         let get = |m: &HashMap<String, i64>, k: &String| m.get(k).copied().unwrap_or(0);
-        let (vol_a, vol_b) = (get(&self.volume_traded, a), get(&self.volume_traded, b));
-        if vol_a <= 0 && vol_b <= 0 {
-            return None;
-        }
-        let rate = |m: &HashMap<String, i64>| {
-            let (x, y) = (get(m, a), get(m, b));
-            (x > 0 && y > 0).then(|| y as f64 / x as f64)
-        };
-        let (r1, r2) = (rate(&self.lowest_ratio)?, rate(&self.highest_ratio)?);
-        Some(Bar::hourly(
-            vol_a,
-            vol_b,
-            r1,
-            r2,
+        Bar::hourly(
+            get(&self.volume_traded, a),
+            get(&self.volume_traded, b),
             get(&self.highest_stock, a),
             get(&self.highest_stock, b),
-        ))
+        )
     }
 }
 
@@ -103,25 +90,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn to_bar_reads_rates_as_second_per_first() {
+    fn to_bar_prices_by_vwap_and_ignores_outlier_ratios() {
+        // Real shape: extremes say 1:305 and 1:1, volume says ~296.
         let m: Market = serde_json::from_str(
-            r#"{"league":"L","market_pair":["C","D"],
-                "volume_traded":{"C":800,"D":30},"highest_stock":{"C":5,"D":6},
-                "lowest_ratio":{"C":25,"D":1},"highest_ratio":{"C":28,"D":1}}"#,
+            r#"{"league":"L","market_pair":["D","E"],
+                "volume_traded":{"D":20168,"E":5974046},"highest_stock":{"D":2195,"E":306355},
+                "lowest_ratio":{"D":1,"E":305},"highest_ratio":{"D":1,"E":1}}"#,
         )
         .unwrap();
         let b = m.to_bar().unwrap();
-        assert!((b.lo - 1.0 / 28.0).abs() < 1e-12);
-        assert!((b.hi - 1.0 / 25.0).abs() < 1e-12);
-        assert_eq!((b.vol_a, b.vol_b, b.stock_a, b.stock_b), (800, 30, 5, 6));
+        assert!((b.vwap() - 5974046.0 / 20168.0).abs() < 1e-9);
+        assert_eq!((b.stock_a, b.stock_b), (2195, 306355));
     }
 
     #[test]
-    fn to_bar_skips_untraded_or_zero_ratio_markets() {
+    fn to_bar_skips_one_sided_or_untraded_markets() {
         let m: Market = serde_json::from_str(
-            r#"{"league":"L","market_pair":["C","D"],
-                "volume_traded":{"C":0,"D":0},"highest_stock":{},
-                "lowest_ratio":{"C":0,"D":0},"highest_ratio":{"C":0,"D":0}}"#,
+            r#"{"league":"L","market_pair":["C","D"],"volume_traded":{"C":5,"D":0},"highest_stock":{}}"#,
         )
         .unwrap();
         assert!(m.to_bar().is_none());

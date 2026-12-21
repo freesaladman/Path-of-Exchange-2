@@ -22,32 +22,52 @@ CREATE TABLE IF NOT EXISTS league (
 CREATE TABLE IF NOT EXISTS fetched (league INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (league, ts)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS bar (
   league INTEGER NOT NULL, ts INTEGER NOT NULL, a INTEGER NOT NULL, b INTEGER NOT NULL, span INTEGER NOT NULL,
-  vol_a INTEGER NOT NULL, vol_b INTEGER NOT NULL, lo REAL NOT NULL, hi REAL NOT NULL, mid REAL NOT NULL,
-  hours INTEGER NOT NULL, spread_sum REAL NOT NULL, stock_a INTEGER NOT NULL, stock_b INTEGER NOT NULL,
+  vol_a INTEGER NOT NULL, vol_b INTEGER NOT NULL, lo REAL NOT NULL, hi REAL NOT NULL, sum_ln REAL NOT NULL,
+  hours INTEGER NOT NULL, sum_ln2 REAL NOT NULL, stock_a INTEGER NOT NULL, stock_b INTEGER NOT NULL,
   PRIMARY KEY (league, ts, a, b, span)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS holding (meta TEXT PRIMARY KEY, qty REAL NOT NULL);
 ";
 
-/// One aggregate row for a pair over some span of time.
+/// One aggregate row for a pair over some span of time. The price is the VWAP
+/// (vol_b / vol_a, exact and additive); lo/hi are the min/max hourly VWAP; sum_ln and
+/// sum_ln2 accumulate ln(hourly VWAP) so the UI can get the hour-to-hour price spread.
+/// GGG's raw lowest/highest ratios are single extreme fills full of fat-finger outliers,
+/// so they're deliberately not stored.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bar {
     pub vol_a: i64,
     pub vol_b: i64,
     pub lo: f64,
     pub hi: f64,
-    pub mid: f64,
+    pub sum_ln: f64,
     pub hours: i64,
-    pub spread_sum: f64,
+    pub sum_ln2: f64,
     pub stock_a: i64,
     pub stock_b: i64,
 }
 
 impl Bar {
-    /// Builds an hourly bar from a min/max rate (B per A).
-    pub fn hourly(vol_a: i64, vol_b: i64, r1: f64, r2: f64, stock_a: i64, stock_b: i64) -> Self {
-        let (lo, hi) = if r1 <= r2 { (r1, r2) } else { (r2, r1) };
-        Bar { vol_a, vol_b, lo, hi, mid: (lo * hi).sqrt(), hours: 1, spread_sum: hi / lo - 1.0, stock_a, stock_b }
+    /// Builds an hourly bar from traded volumes. None unless both sides traded.
+    pub fn hourly(vol_a: i64, vol_b: i64, stock_a: i64, stock_b: i64) -> Option<Self> {
+        if vol_a <= 0 || vol_b <= 0 {
+            return None;
+        }
+        let vwap = vol_b as f64 / vol_a as f64;
+        let ln = vwap.ln();
+        Some(Bar { vol_a, vol_b, lo: vwap, hi: vwap, sum_ln: ln, hours: 1, sum_ln2: ln * ln, stock_a, stock_b })
+    }
+
+    /// Volume-weighted average rate, B per A.
+    pub fn vwap(&self) -> f64 {
+        self.vol_b as f64 / self.vol_a as f64
+    }
+
+    /// Standard deviation of ln(hourly VWAP) across the bar's hours.
+    pub fn sigma(&self) -> f64 {
+        let h = self.hours.max(1) as f64;
+        let mean = self.sum_ln / h;
+        (self.sum_ln2 / h - mean * mean).max(0.0).sqrt()
     }
 
     /// The same market seen from the other side (A per B).
@@ -57,7 +77,7 @@ impl Bar {
             vol_b: self.vol_a,
             lo: 1.0 / self.hi,
             hi: 1.0 / self.lo,
-            mid: 1.0 / self.mid,
+            sum_ln: -self.sum_ln,
             stock_a: self.stock_b,
             stock_b: self.stock_a,
             ..*self
@@ -65,55 +85,30 @@ impl Bar {
     }
 }
 
-/// Folds bars into one: volumes add, rates widen, mid is a volume-weighted geometric mean.
+/// Folds bars into one: volumes and log sums add, the hourly VWAP range widens.
 #[derive(Default)]
-pub struct Agg {
-    vol_a: i64,
-    vol_b: i64,
-    lo: f64,
-    hi: f64,
-    log_mid_sum: f64,
-    weight: f64,
-    hours: i64,
-    spread_sum: f64,
-    stock_a: i64,
-    stock_b: i64,
-    n: usize,
-}
+pub struct Agg(Option<Bar>);
 
 impl Agg {
     pub fn add(&mut self, b: &Bar) {
-        let w = if b.vol_a > 0 { b.vol_a as f64 } else { 1.0 };
-        if self.n == 0 {
-            self.lo = b.lo;
-            self.hi = b.hi;
-        } else {
-            self.lo = self.lo.min(b.lo);
-            self.hi = self.hi.max(b.hi);
-        }
-        self.vol_a += b.vol_a;
-        self.vol_b += b.vol_b;
-        self.log_mid_sum += w * b.mid.ln();
-        self.weight += w;
-        self.hours += b.hours;
-        self.spread_sum += b.spread_sum;
-        self.stock_a = self.stock_a.max(b.stock_a);
-        self.stock_b = self.stock_b.max(b.stock_b);
-        self.n += 1;
+        self.0 = Some(match self.0 {
+            None => *b,
+            Some(x) => Bar {
+                vol_a: x.vol_a + b.vol_a,
+                vol_b: x.vol_b + b.vol_b,
+                lo: x.lo.min(b.lo),
+                hi: x.hi.max(b.hi),
+                sum_ln: x.sum_ln + b.sum_ln,
+                hours: x.hours + b.hours,
+                sum_ln2: x.sum_ln2 + b.sum_ln2,
+                stock_a: x.stock_a.max(b.stock_a),
+                stock_b: x.stock_b.max(b.stock_b),
+            },
+        });
     }
 
     pub fn finish(&self) -> Bar {
-        Bar {
-            vol_a: self.vol_a,
-            vol_b: self.vol_b,
-            lo: self.lo,
-            hi: self.hi,
-            mid: (self.log_mid_sum / self.weight).exp(),
-            hours: self.hours,
-            spread_sum: self.spread_sum,
-            stock_a: self.stock_a,
-            stock_b: self.stock_b,
-        }
+        self.0.expect("finish on empty Agg")
     }
 }
 
@@ -128,9 +123,9 @@ pub struct LeagueInfo {
     pub last_ts: Option<i64>,
 }
 
-/// Pair row sent to the UI: [a, b, volA, volB, lo, hi, mid, hours, spreadSum, stockA, stockB].
+/// Pair row sent to the UI: [a, b, volA, volB, lo, hi, vwap, hours, sigma, stockA, stockB].
 pub type PairRow = (i64, i64, i64, i64, f64, f64, f64, i64, f64, i64, i64);
-/// Series row: [bucketTs, a, b, volA, volB, lo, hi, mid].
+/// Series row: [bucketTs, a, b, volA, volB, lo, hi, vwap].
 pub type SeriesRow = (i64, i64, i64, i64, i64, f64, f64, f64);
 
 pub struct Db {
@@ -147,6 +142,7 @@ impl Db {
         Ok(db)
     }
 
+    #[cfg(test)]
     pub fn open_in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA)?;
@@ -251,7 +247,7 @@ impl Db {
             )?;
             for (a, b, x) in normalized {
                 stmt.execute(params![
-                    league, ts, a, b, HOUR, x.vol_a, x.vol_b, x.lo, x.hi, x.mid, x.hours, x.spread_sum, x.stock_a,
+                    league, ts, a, b, HOUR, x.vol_a, x.vol_b, x.lo, x.hi, x.sum_ln, x.hours, x.sum_ln2, x.stock_a,
                     x.stock_b
                 ])?;
             }
@@ -271,7 +267,7 @@ impl Db {
         let mut groups: HashMap<(i64, i64, i64, i64), Agg> = HashMap::new();
         {
             let mut stmt = tx.prepare(
-                "SELECT league, ts, a, b, vol_a, vol_b, lo, hi, mid, hours, spread_sum, stock_a, stock_b FROM bar
+                "SELECT league, ts, a, b, vol_a, vol_b, lo, hi, sum_ln, hours, sum_ln2, stock_a, stock_b FROM bar
                  WHERE ts < ?1 AND (span = ?2 OR (span = ?3 AND (league, ts) IN
                    (SELECT DISTINCT league, ts - (ts % ?3) FROM bar WHERE span = ?2 AND ts < ?1)))",
             )?;
@@ -290,7 +286,7 @@ impl Db {
             for ((league, day, a, b), agg) in &groups {
                 let x = agg.finish();
                 stmt.execute(params![
-                    league, day, a, b, DAY, x.vol_a, x.vol_b, x.lo, x.hi, x.mid, x.hours, x.spread_sum, x.stock_a,
+                    league, day, a, b, DAY, x.vol_a, x.vol_b, x.lo, x.hi, x.sum_ln, x.hours, x.sum_ln2, x.stock_a,
                     x.stock_b
                 ])?;
             }
@@ -305,7 +301,7 @@ impl Db {
     pub fn window(&self, league: i64, from: i64, to: i64) -> Result<Vec<PairRow>> {
         let mut groups: HashMap<(i64, i64), Agg> = HashMap::new();
         let mut stmt = self.conn.prepare_cached(
-            "SELECT a, b, vol_a, vol_b, lo, hi, mid, hours, spread_sum, stock_a, stock_b FROM bar
+            "SELECT a, b, vol_a, vol_b, lo, hi, sum_ln, hours, sum_ln2, stock_a, stock_b FROM bar
              WHERE league = ?1 AND ts >= ?2 AND ts < ?3",
         )?;
         let mut rows = stmt.query(params![league, from, to])?;
@@ -316,7 +312,7 @@ impl Db {
             .into_iter()
             .map(|((a, b), agg)| {
                 let x = agg.finish();
-                (a, b, x.vol_a, x.vol_b, x.lo, x.hi, x.mid, x.hours, x.spread_sum, x.stock_a, x.stock_b)
+                (a, b, x.vol_a, x.vol_b, x.lo, x.hi, x.vwap(), x.hours, x.sigma(), x.stock_a, x.stock_b)
             })
             .collect())
     }
@@ -326,7 +322,7 @@ impl Db {
         let bucket = bucket.max(HOUR);
         let mut groups: HashMap<(i64, i64, i64), Agg> = HashMap::new();
         let mut stmt = self.conn.prepare_cached(
-            "SELECT ts, vol_a, vol_b, lo, hi, mid, hours, spread_sum, stock_a, stock_b FROM bar
+            "SELECT ts, vol_a, vol_b, lo, hi, sum_ln, hours, sum_ln2, stock_a, stock_b FROM bar
              WHERE league = ?1 AND a = ?2 AND b = ?3 AND ts >= ?4 AND ts < ?5",
         )?;
         for &(a, b) in pairs {
@@ -341,7 +337,7 @@ impl Db {
             .into_iter()
             .map(|((t, a, b), agg)| {
                 let x = agg.finish();
-                (t, a, b, x.vol_a, x.vol_b, x.lo, x.hi, x.mid)
+                (t, a, b, x.vol_a, x.vol_b, x.lo, x.hi, x.vwap())
             })
             .collect();
         out.sort_by_key(|r| r.0);
@@ -383,9 +379,9 @@ fn read_bar(r: &rusqlite::Row, at: usize) -> rusqlite::Result<Bar> {
         vol_b: r.get(at + 1)?,
         lo: r.get(at + 2)?,
         hi: r.get(at + 3)?,
-        mid: r.get(at + 4)?,
+        sum_ln: r.get(at + 4)?,
         hours: r.get(at + 5)?,
-        spread_sum: r.get(at + 6)?,
+        sum_ln2: r.get(at + 6)?,
         stock_a: r.get(at + 7)?,
         stock_b: r.get(at + 8)?,
     })
@@ -395,8 +391,8 @@ fn read_bar(r: &rusqlite::Row, at: usize) -> rusqlite::Result<Bar> {
 mod tests {
     use super::*;
 
-    fn bar(vol: i64, lo: f64, hi: f64) -> Bar {
-        Bar::hourly(vol, vol, lo, hi, 10, 10)
+    fn bar(vol_a: i64, vol_b: i64) -> Bar {
+        Bar::hourly(vol_a, vol_b, 10, 10).unwrap()
     }
 
     #[test]
@@ -404,12 +400,24 @@ mod tests {
         let mut db = Db::open_in_memory().unwrap();
         let l = db.upsert_league("L", 1).unwrap();
         db.item_id("X").unwrap(); // X gets id 1, so Y > X
-        db.insert_hour(l, 0, &[("Y".into(), "X".into(), bar(5, 2.0, 4.0))]).unwrap();
+        db.insert_hour(l, 0, &[("Y".into(), "X".into(), bar(10, 40))]).unwrap();
         let rows = db.window(l, 0, HOUR).unwrap();
         assert_eq!(rows.len(), 1);
         let r = rows[0];
-        assert_eq!((r.0, r.1), (1, 2));
-        assert!((r.4 - 0.25).abs() < 1e-9 && (r.5 - 0.5).abs() < 1e-9);
+        assert_eq!((r.0, r.1, r.2, r.3), (1, 2, 40, 10));
+        assert!((r.6 - 0.25).abs() < 1e-12);
+    }
+
+    #[test]
+    fn window_vwap_is_exact_and_sigma_tracks_hourly_swings() {
+        let mut db = Db::open_in_memory().unwrap();
+        let l = db.upsert_league("L", 1).unwrap();
+        db.insert_hour(l, 0, &[("A".into(), "B".into(), bar(100, 100))]).unwrap();
+        db.insert_hour(l, HOUR, &[("A".into(), "B".into(), bar(100, 400))]).unwrap();
+        let r = db.window(l, 0, 2 * HOUR).unwrap()[0];
+        assert!((r.6 - 2.5).abs() < 1e-12); // 500 / 200
+        assert!((r.4 - 1.0).abs() < 1e-12 && (r.5 - 4.0).abs() < 1e-12);
+        assert!((r.8 - 4f64.ln() / 2.0).abs() < 1e-12);
     }
 
     #[test]
@@ -417,22 +425,21 @@ mod tests {
         let mut db = Db::open_in_memory().unwrap();
         let l = db.upsert_league("L", 1).unwrap();
         for h in 0..30 {
-            db.insert_hour(l, h * HOUR, &[("A".into(), "B".into(), bar(10, 1.0, 1.1 + h as f64 / 100.0))]).unwrap();
+            db.insert_hour(l, h * HOUR, &[("A".into(), "B".into(), bar(10, 10 + h))]).unwrap();
         }
         let before = db.window(l, 0, 30 * HOUR).unwrap()[0];
         let removed = db.rollup(DAY + 5 * HOUR).unwrap();
         assert_eq!(removed, 24);
         let after = db.window(l, 0, 30 * HOUR).unwrap()[0];
-        assert_eq!(before.2, after.2);
-        assert_eq!(before.7, after.7);
-        assert!((before.6 - after.6).abs() < 1e-9);
-        assert!((before.5 - after.5).abs() < 1e-9);
+        assert_eq!((before.2, before.3, before.7), (after.2, after.3, after.7));
+        assert!((before.8 - after.8).abs() < 1e-9);
+        assert!((before.5 - after.5).abs() < 1e-12);
 
         // A late hourly bar for the rolled-up day merges into the existing daily row.
-        db.insert_hour(l, 3 * HOUR, &[("A".into(), "B".into(), bar(10, 1.0, 2.0))]).unwrap();
+        db.insert_hour(l, 3 * HOUR, &[("A".into(), "B".into(), bar(10, 100))]).unwrap();
         db.rollup(DAY).unwrap();
         let merged = db.window(l, 0, DAY).unwrap()[0];
         assert_eq!(merged.7, 25);
-        assert!((merged.5 - 2.0).abs() < 1e-9);
+        assert!((merged.5 - 10.0).abs() < 1e-12);
     }
 }
