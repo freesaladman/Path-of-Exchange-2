@@ -47,10 +47,11 @@ export function FlipList({ v, flips, unit }: { v: MarketView; flips: Flip[]; uni
 }
 
 export function Flips({ v, unit }: { v: MarketView; unit: string }) {
+  if (!v.held.size) return <p className="muted">Flips are limited to what you hold. Add holdings on the Portfolio tab first.</p>;
   return (
     <section>
       <p className="muted">
-        Pairs whose hourly price swings enough to buy low and sell back high on the same pair. "Buy at" places your A→B order when B is cheap;
+        Pairs involving something you hold whose hourly price swings enough to buy low and sell back high on the same pair. "Buy at" places your A→B order when B is cheap;
         "Sell at" places B→A when B is dear. Ranked by net swing x volume.
       </p>
       <FlipList v={v} flips={v.flips} unit={unit} />

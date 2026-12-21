@@ -59,8 +59,15 @@ impl Bar {
     }
 
     /// Volume-weighted average rate, B per A.
+    #[cfg(test)]
     pub fn vwap(&self) -> f64 {
         self.vol_b as f64 / self.vol_a as f64
+    }
+
+    /// Geometric mean of the hourly VWAPs: every hour counts once, however much traded in
+    /// it, so a single fat-finger hour can't drag the price the way pooled volume would.
+    pub fn mean(&self) -> f64 {
+        (self.sum_ln / self.hours.max(1) as f64).exp()
     }
 
     /// Standard deviation of ln(hourly VWAP) across the bar's hours.
@@ -123,9 +130,9 @@ pub struct LeagueInfo {
     pub last_ts: Option<i64>,
 }
 
-/// Pair row sent to the UI: [a, b, volA, volB, lo, hi, vwap, hours, sigma, stockA, stockB].
+/// Pair row sent to the UI: [a, b, volA, volB, lo, hi, mean, hours, sigma, stockA, stockB].
 pub type PairRow = (i64, i64, i64, i64, f64, f64, f64, i64, f64, i64, i64);
-/// Series row: [bucketTs, a, b, volA, volB, lo, hi, vwap].
+/// Series row: [bucketTs, a, b, volA, volB, lo, hi, mean].
 pub type SeriesRow = (i64, i64, i64, i64, i64, f64, f64, f64);
 
 pub struct Db {
@@ -312,7 +319,7 @@ impl Db {
             .into_iter()
             .map(|((a, b), agg)| {
                 let x = agg.finish();
-                (a, b, x.vol_a, x.vol_b, x.lo, x.hi, x.vwap(), x.hours, x.sigma(), x.stock_a, x.stock_b)
+                (a, b, x.vol_a, x.vol_b, x.lo, x.hi, x.mean(), x.hours, x.sigma(), x.stock_a, x.stock_b)
             })
             .collect())
     }
@@ -337,7 +344,7 @@ impl Db {
             .into_iter()
             .map(|((t, a, b), agg)| {
                 let x = agg.finish();
-                (t, a, b, x.vol_a, x.vol_b, x.lo, x.hi, x.vwap())
+                (t, a, b, x.vol_a, x.vol_b, x.lo, x.hi, x.mean())
             })
             .collect();
         out.sort_by_key(|r| r.0);
@@ -409,13 +416,13 @@ mod tests {
     }
 
     #[test]
-    fn window_vwap_is_exact_and_sigma_tracks_hourly_swings() {
+    fn window_price_is_mean_of_hours_and_sigma_tracks_hourly_swings() {
         let mut db = Db::open_in_memory().unwrap();
         let l = db.upsert_league("L", 1).unwrap();
         db.insert_hour(l, 0, &[("A".into(), "B".into(), bar(100, 100))]).unwrap();
         db.insert_hour(l, HOUR, &[("A".into(), "B".into(), bar(100, 400))]).unwrap();
         let r = db.window(l, 0, 2 * HOUR).unwrap()[0];
-        assert!((r.6 - 2.5).abs() < 1e-12); // 500 / 200
+        assert!((r.6 - 2.0).abs() < 1e-12); // sqrt(1 * 4), not pooled 500 / 200
         assert!((r.4 - 1.0).abs() < 1e-12 && (r.5 - 4.0).abs() < 1e-12);
         assert!((r.8 - 4f64.ln() / 2.0).abs() < 1e-12);
     }

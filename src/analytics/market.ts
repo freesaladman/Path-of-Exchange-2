@@ -10,7 +10,7 @@ export interface Pair {
   /** Lowest / highest hourly VWAP in the window, B per A. */
   lo: number;
   hi: number;
-  /** Window VWAP (volB / volA), B per A. */
+  /** Mean of the window's hourly prices (geometric, each hour counts once), B per A. */
   mid: number;
   /** Hours in the window this pair traded. */
   hours: number;
@@ -73,3 +73,24 @@ export const edgeLiquidity = (e: Edge, values: Map<ItemId, number>) => pairLiqui
 
 /** Fee multiplier for `hops` trades at `feePct` percent per hop. */
 export const feeFactor = (hops: number, feePct: number) => Math.pow(1 - feePct / 100, hops);
+
+/** A pair may stray this far (as a ratio) from the price implied by item values before it's treated as an outlier. */
+export const MAX_DEVIATION = 1.5;
+
+/** How far a pair's own price sits from the consensus implied by item values (1 = agrees). */
+export function deviation(p: Pair, values: Map<ItemId, number>): number {
+  const va = values.get(p.a);
+  const vb = values.get(p.b);
+  if (!va || !vb) return Infinity;
+  const implied = va / vb; // B per A
+  return Math.max(p.mid / implied, implied / p.mid);
+}
+
+/**
+ * Drops pairs whose price disagrees with the consensus by more than `maxDeviation`x. Those
+ * are fat-finger fills or dump markets (e.g. an essence "selling" for 2,653 chaos), and
+ * they'd otherwise show up as huge fake loops, flips and routes.
+ */
+export function withoutOutliers(market: Market, values: Map<ItemId, number>, maxDeviation = MAX_DEVIATION): Market {
+  return buildMarket(market.pairs.filter((p) => deviation(p, values) <= maxDeviation));
+}

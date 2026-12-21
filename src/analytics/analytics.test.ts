@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findCycles } from "./arbitrage";
 import { findFlips } from "./flips";
-import { buildMarket, type Pair } from "./market";
+import { buildMarket, withoutOutliers, type Pair } from "./market";
 import { bestRoute, valueHoldings } from "./portfolio";
 import { rankTrends, seriesStats } from "./trends";
 import { valueAll } from "./valuation";
@@ -19,12 +19,24 @@ const market = buildMarket(pairs);
 const values = valueAll(market, D);
 
 describe("valuation", () => {
-  it("prices items in the base via the most liquid path", () => {
+  it("prices items from the median of their pairs", () => {
     expect(values.get(D)).toBe(1);
     expect(values.get(E)).toBeCloseTo(1 / 400);
     expect(values.get(C)).toBeCloseTo(1 / 25);
-    // Thing is two hops out; its Exalted pair carries more base-unit volume (50 div) than its Chaos pair (40 div).
-    expect(values.get(T)).toBeCloseTo(40 / 400);
+    // Thing is quoted at 0.08 div via Chaos and 0.1 div via Exalted; the median picks one of them.
+    expect([2 / 25, 40 / 400].some((x) => Math.abs(values.get(T)! - x) < 1e-9)).toBe(true);
+  });
+
+  it("ignores a single fat-finger pair and drops it as an outlier", () => {
+    const X = 5;
+    // X is ~0.01 div via Divine and Exalted, but one hour someone paid 2,653 chaos for one.
+    const ps = [...pairs, pair(X, D, 0.01, 100, 0.01, 20), pair(X, E, 4, 100, 0.01, 20), pair(X, C, 2653, 1, 0, 1)];
+    const m = buildMarket(ps);
+    const vals = valueAll(m, D);
+    expect(vals.get(X)).toBeCloseTo(0.01);
+    const clean = withoutOutliers(m, vals);
+    expect(clean.pairs.some((p) => p.a === X && p.b === C)).toBe(false);
+    expect(clean.pairs.some((p) => p.a === X && p.b === D)).toBe(true);
   });
 });
 
@@ -42,6 +54,11 @@ describe("arbitrage", () => {
 
   it("per-hop fees can kill a loop", () => {
     expect(findCycles(market, values, { ...opts, feePct: 8 }).filter((c) => c.path.includes(T))).toHaveLength(0);
+  });
+
+  it("only keeps loops through held items when scoped", () => {
+    expect(findCycles(market, values, { ...opts, touches: new Set([D]) }).every((c) => c.path.includes(D))).toBe(true);
+    expect(findCycles(market, values, { ...opts, touches: new Set([99]) })).toHaveLength(0);
   });
 
   it("ignores a consistent market", () => {

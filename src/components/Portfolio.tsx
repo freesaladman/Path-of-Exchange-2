@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ItemId } from "../analytics/market";
 import { bestRoute, valueHoldings } from "../analytics/portfolio";
 import { api } from "../api";
@@ -119,6 +119,67 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsKey, league, v.from, v.to]);
 
+  // Rows with their best conversion route, then search + sort.
+  type SortKey = "name" | "qty" | "unit" | "total" | "gain";
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "total", desc: true });
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const rows = useMemo(
+    () =>
+      valued.rows.map((r) => {
+        const ok = r.item !== undefined && targetId !== undefined;
+        const opts = { feePct: settings.feePct, minLiquidity: settings.minLiquidityDiv };
+        const route = ok ? bestRoute(v.market, v.values, r.item!, targetId!, { ...opts, maxHops: settings.maxHops }) : null;
+        const direct = ok ? bestRoute(v.market, v.values, r.item!, targetId!, { ...opts, maxHops: 1, minLiquidity: 0 }) : null;
+        const gain = route && direct && route.edges.length > 1 ? route.rate / direct.rate - 1 : 0;
+        return { r, route, gain };
+      }),
+    // valued is rebuilt each render; holdings + view identify it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [holdings, v, targetId, settings.feePct, settings.minLiquidityDiv, settings.maxHops],
+  );
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const pick = (x: (typeof rows)[number]): string | number =>
+      sort.key === "name" ? nameOf(x.r.meta).toLowerCase() : sort.key === "gain" ? x.gain : x.r[sort.key];
+    return rows
+      .filter((x) => !q || nameOf(x.r.meta).toLowerCase().includes(q))
+      .sort((a, b) => {
+        const [x, y] = [pick(a), pick(b)];
+        const c = x < y ? -1 : x > y ? 1 : 0;
+        return sort.desc ? -c : c;
+      });
+  }, [rows, query, sort]);
+
+  // Typing anywhere (outside another field) goes to the search box; Esc clears it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement;
+      if (el.closest("input, select, textarea")) return;
+      if (e.key === "Escape") return setQuery("");
+      if (e.key === "Backspace") return setQuery((q) => q.slice(0, -1));
+      if (e.key.length !== 1) return;
+      e.preventDefault();
+      setQuery((q) => q + e.key);
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const SortTh = ({ k, label, right }: { k: SortKey; label: string; right?: boolean }) => (
+    <th
+      className={`sortable ${right ? "r" : ""}`}
+      onClick={() => setSort((s) => (s.key === k ? { key: k, desc: !s.desc } : { key: k, desc: k !== "name" }))}
+    >
+      {label}
+      {sort.key === k ? (sort.desc ? " ▾" : " ▴") : ""}
+    </th>
+  );
+
   return (
     <section>
       <p className="muted">
@@ -160,52 +221,63 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
       </h2>
       {history && history.length > 1 && <ValueChart points={history} unit={unit} baseInDiv={v.baseInDiv} />}
 
+      <div className="row">
+        <input
+          ref={searchRef}
+          className="search"
+          placeholder="Type to search holdings… (Esc clears)"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setQuery("");
+              e.currentTarget.blur();
+            }
+          }}
+        />
+        <span className="muted small">
+          {shown.length} of {rows.length}
+        </span>
+      </div>
       <table>
         <thead>
           <tr>
-            <th>Item</th>
-            <th className="r">Qty</th>
-            <th className="r">Each</th>
-            <th className="r">Total</th>
-            <th>Best route into {nameOf(BASES[target])}</th>
+            <SortTh k="name" label="Item" />
+            <SortTh k="qty" label="Qty" right />
+            <SortTh k="unit" label="Each" right />
+            <SortTh k="total" label="Total" right />
+            <SortTh k="gain" label={`Best route into ${nameOf(BASES[target])}`} />
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {valued.rows.map((r) => {
-            const route =
-              r.item !== undefined && targetId !== undefined
-                ? bestRoute(v.market, v.values, r.item, targetId, { maxHops: settings.maxHops, feePct: settings.feePct, minLiquidity: settings.minLiquidityDiv })
-                : null;
-            const direct = route && r.item !== undefined && targetId !== undefined ? bestRoute(v.market, v.values, r.item, targetId, { maxHops: 1, feePct: settings.feePct, minLiquidity: 0 }) : null;
-            return (
-              <tr key={r.meta}>
-                <td>{nameOf(r.meta)}</td>
-                <td className="r">
-                  <input key={r.qty} className="qty" type="number" min={0} defaultValue={r.qty} onBlur={(e) => Number(e.target.value) !== r.qty && save(r.meta, Number(e.target.value))} />
-                </td>
-                <td className="r">{r.unit ? num(r.unit / v.baseInDiv) : <span className="muted">no trades</span>}</td>
-                <td className="r">{num(r.total / v.baseInDiv)}</td>
-                <td className="small">
-                  {!route ? (
-                    <span className="muted">-</span>
-                  ) : route.edges.length === 0 ? (
-                    <span className="muted">already there</span>
-                  ) : (
-                    <>
-                      {route.path.map((id) => nameOf(v.metaOf(id))).join(" → ")}: {num(route.rate * r.qty)} total
-                      {direct && route.edges.length > 1 && <span className="good"> ({pct(route.rate / direct.rate - 1)} vs direct)</span>}
-                    </>
-                  )}
-                </td>
-                <td>
-                  <button className="link" onClick={() => save(r.meta, 0)}>
-                    remove
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
+          {shown.map(({ r, route, gain }) => (
+            <tr key={r.meta}>
+              <td>{nameOf(r.meta)}</td>
+              <td className="r">
+                <input key={r.qty} className="qty" type="number" min={0} defaultValue={r.qty} onBlur={(e) => Number(e.target.value) !== r.qty && save(r.meta, Number(e.target.value))} />
+              </td>
+              <td className="r">{r.unit ? num(r.unit / v.baseInDiv) : <span className="muted">no trades</span>}</td>
+              <td className="r">{num(r.total / v.baseInDiv)}</td>
+              <td className="small">
+                {!route ? (
+                  <span className="muted">-</span>
+                ) : route.edges.length === 0 ? (
+                  <span className="muted">already there</span>
+                ) : (
+                  <>
+                    {route.path.map((id) => nameOf(v.metaOf(id))).join(" → ")}: {num(route.rate * r.qty)} total
+                    {gain > 0 && <span className="good"> ({pct(gain)} vs direct)</span>}
+                  </>
+                )}
+              </td>
+              <td>
+                <button className="link" onClick={() => save(r.meta, 0)}>
+                  remove
+                </button>
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </section>

@@ -58,7 +58,7 @@ export default function App() {
 
   const tracked = status?.leagues.filter((l) => l.tracked) ?? [];
   const league = tracked.find((l) => l.name === s?.league) ?? tracked[0];
-  const { view, error, loading } = useMarket(league, s ?? parseSettings(undefined));
+  const { view, error, loading } = useMarket(league, s ?? parseSettings(undefined), Object.keys(holdings));
 
   // Raise in-app alerts for opportunities we haven't flagged yet this session.
   useEffect(() => {
@@ -216,11 +216,11 @@ function Overview({ v, unit, go }: { v: MarketView; unit: string; go: (t: Tab) =
       </div>
       <div className="two">
         <div>
-          <h3 onClick={() => go("Arbitrage")}>Top loops ›</h3>
+          <h3 onClick={() => go("Arbitrage")}>Loops through your holdings ›</h3>
           <CycleList v={v} cycles={v.cycles.slice(0, 5)} unit={unit} />
         </div>
         <div>
-          <h3 onClick={() => go("Flips")}>Top flips ›</h3>
+          <h3 onClick={() => go("Flips")}>Flips on your holdings ›</h3>
           <FlipList v={v} flips={v.flips.slice(0, 5)} unit={unit} />
         </div>
       </div>
@@ -240,7 +240,7 @@ function Overview({ v, unit, go }: { v: MarketView; unit: string; go: (t: Tab) =
           </table>
         </div>
         <div>
-          <h3 onClick={() => go("Trends")}>Biggest movers ›</h3>
+          <h3 onClick={() => go("Trends")}>Your biggest movers ›</h3>
           <table>
             <tbody>
               {movers.map((t) => (

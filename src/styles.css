@@ -68,3 +68,6 @@ input.qty { width: 90px; text-align: right; }
 .field { display: flex; flex-direction: column; gap: 3px; }
 .field small { color: var(--muted); font-size: 11px; }
 .paste-hint { background: var(--panel); border: 1px dashed var(--line); border-radius: 6px; padding: 6px 10px; }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--text); }
+input.search { width: 320px; }

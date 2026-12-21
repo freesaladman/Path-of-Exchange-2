@@ -10,6 +10,8 @@ export interface ArbOptions {
   /** Only keep cycles at or above this mid-rate profit (fraction, 0.01 = 1%). */
   minProfit: number;
   limit: number;
+  /** If set, only loops that pass through at least one of these items. */
+  touches?: Set<ItemId>;
 }
 
 export interface Cycle {
@@ -53,7 +55,7 @@ export function findCycles(market: Market, values: Map<ItemId, number>, o: ArbOp
         if (hops < 3) continue; // 2-hop loops are flips; see flips.ts
         const fee = feeFactor(hops, o.feePct);
         const profit = product * e.mid * fee - 1;
-        if (profit >= o.minProfit) {
+        if (profit >= o.minProfit && (!o.touches || [start, ...path].some((id) => o.touches!.has(id)))) {
           const all = [...edges, e];
           const bottleneck = Math.min(...all.map((h) => edgeLiquidity(h, values)));
           found.push({

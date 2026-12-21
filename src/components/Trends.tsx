@@ -51,6 +51,7 @@ export function Trends({ v, league, unit }: { v: MarketView; league: string; uni
   }, [current, league, v.from, v.to]);
 
   const stats = points ? seriesStats(points) : null;
+  if (!v.held.size) return <p className="muted">Trends are limited to what you hold. Add holdings on the Portfolio tab first.</p>;
   if (v.hours < 2) return <p className="muted">Pick a window longer than an hour to see trends.</p>;
 
   return (
@@ -92,7 +93,7 @@ export function Trends({ v, league, unit }: { v: MarketView; league: string; uni
           </div>
         )}
         {points ? <ValueChart points={points} unit={unit} baseInDiv={v.baseInDiv} /> : <p className="muted">Loading…</p>}
-        <p className="muted small">Change compares the first and last eighth of the window, among items that clear the minimum volume.</p>
+        <p className="muted small">Your holdings, biggest movers first. Change compares the first and last eighth of the window.</p>
       </div>
     </section>
   );

@@ -49,11 +49,12 @@ export function CycleList({ v, cycles, unit }: { v: MarketView; cycles: Cycle[];
 }
 
 export function Arbitrage({ v, unit }: { v: MarketView; unit: string }) {
+  if (!v.held.size) return <p className="muted">Loops are limited to what you hold. Add holdings on the Portfolio tab first.</p>;
   return (
     <section>
       <p className="muted">
-        Trade loops that come back with more than they started with, at window VWAP and after the per-hop fee. Ranked by profit x bottleneck volume.
-        Prices are hourly averages, so treat these as leads to check on the exchange, not guaranteed fills.
+        Trade loops through at least one item you hold that come back with more than they started with, at the window mean price and after the per-hop fee. Ranked by profit x bottleneck volume.
+        Pairs priced far off the consensus (fat-finger fills, dumped markets) are dropped. Prices are hourly means, so treat these as leads to check on the exchange, not guaranteed fills.
       </p>
       <CycleList v={v} cycles={v.cycles} unit={unit} />
     </section>
