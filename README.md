@@ -38,7 +38,21 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## Installing
 
-Grab the installer for your OS from [Releases](https://github.com/freesaladman/Path-of-Exchange-2/releases):
+**Windows** (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/freesaladman/Path-of-Exchange-2/main/scripts/install.ps1 | iex
+```
+
+**macOS** (Terminal):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/freesaladman/Path-of-Exchange-2/main/scripts/install.sh | sh
+```
+
+The scripts download the latest release, check its SHA-256, install it (silently on Windows, into Applications on macOS, clearing the unsigned-app quarantine) and start it. Run them again to update. To pin a release, set `POEX_VERSION` first (e.g. `$env:POEX_VERSION = "v0.1.0"`).
+
+Or grab the installer for your OS from [Releases](https://github.com/freesaladman/Path-of-Exchange-2/releases):
 
 - **Windows**: `…_x64-setup.exe`. The builds are unsigned, so SmartScreen may say "unknown publisher": click More info → Run anyway.
 - **macOS** (Apple Silicon and Intel): `….dmg`, then drag the app into Applications. The first time, right-click the app → Open, or run `xattr -cr "/Applications/Path of Exchange 2.app"`.

@@ -49,10 +49,35 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "Path of Exchange 2 ${{ github.ref_name }}"
           releaseBody: |
-            Unsigned builds. Windows: SmartScreen may say "unknown publisher" (More info -> Run anyway).
-            macOS: right-click the app -> Open the first time, or run `xattr -cr "/Applications/Path of Exchange 2.app"`.
+            **Windows** (PowerShell):
+            ```powershell
+            irm https://raw.githubusercontent.com/freesaladman/Path-of-Exchange-2/main/scripts/install.ps1 | iex
+            ```
+            **macOS** (Terminal):
+            ```sh
+            curl -fsSL https://raw.githubusercontent.com/freesaladman/Path-of-Exchange-2/main/scripts/install.sh | sh
+            ```
+            Or download an installer below. They're unsigned: on Windows SmartScreen may say "unknown publisher" (More info -> Run anyway); on macOS right-click the app -> Open the first time.
             Installed copies update themselves from here.
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+  # SHA-256 checksums for every downloadable file, used by scripts/install.ps1 and install.sh.
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload .sha256 files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir out && cd out
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY"
+          for f in *; do
+            case "$f" in *.sig|*.sha256|latest.json) continue ;; esac
+            sha256sum "$f" > "$f.sha256"
+          done
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber *.sha256
