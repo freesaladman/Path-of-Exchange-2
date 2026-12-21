@@ -1,0 +1,27 @@
+export const pct = (x: number, digits = 1) => `${x >= 0 ? "+" : ""}${(x * 100).toFixed(digits)}%`;
+
+/** Compact number: 1234567 -> 1.23M, 0.00123 -> 0.00123. */
+export function num(x: number): string {
+  if (!isFinite(x)) return "-";
+  const a = Math.abs(x);
+  if (a >= 1e6) return `${(x / 1e6).toFixed(2)}M`;
+  if (a >= 1e4) return `${(x / 1e3).toFixed(1)}k`;
+  if (a >= 100) return x.toFixed(0);
+  if (a >= 1) return x.toFixed(2);
+  if (a === 0) return "0";
+  return x.toPrecision(3);
+}
+
+/** A rate shown the readable way round: "1 A = 296 B" or "1 B = 3.4 A" when A is the cheap one. */
+export function rateText(rate: number, a: string, b: string): string {
+  return rate >= 1 ? `1 ${a} = ${num(rate)} ${b}` : `1 ${b} = ${num(1 / rate)} ${a}`;
+}
+
+export const when = (ts: number) => new Date(ts * 1000).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+
+export function ago(ts: number): string {
+  const mins = Math.round((Date.now() / 1000 - ts) / 60);
+  if (mins < 60) return `${mins}m ago`;
+  if (mins < 48 * 60) return `${Math.round(mins / 60)}h ago`;
+  return `${Math.round(mins / 1440)}d ago`;
+}

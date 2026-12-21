@@ -1,0 +1,126 @@
+// Loads a window of market data from the backend and runs every analysis on it.
+import { useEffect, useMemo, useState } from "react";
+import { findCycles, type Cycle } from "./analytics/arbitrage";
+import { findFlips, type Flip } from "./analytics/flips";
+import { buildMarket, toPair, type ItemId, type Market } from "./analytics/market";
+import { rankTrends, type Trend } from "./analytics/trends";
+import { itemLiquidity, valueAll } from "./analytics/valuation";
+import { api, type LeagueInfo } from "./api";
+import { BASES } from "./names";
+import { WINDOW_SECS, type UiSettings } from "./settings";
+
+export interface MarketView {
+  from: number;
+  to: number;
+  hours: number;
+  market: Market;
+  metaOf: (id: ItemId) => string | undefined;
+  idOf: (meta: string) => ItemId | undefined;
+  /** Item values in divines. */
+  values: Map<ItemId, number>;
+  liquidity: Map<ItemId, number>;
+  /** Divide a divine amount by this to show it in the selected base. */
+  baseInDiv: number;
+  cycles: Cycle[];
+  flips: Flip[];
+  trends: Trend[];
+}
+
+export function windowRange(league: LeagueInfo, s: UiSettings): { from: number; to: number } | null {
+  if (league.lastTs == null) return null;
+  const to = league.lastTs + 3600;
+  const from = s.window === "league" ? (league.firstTs ?? to - 86_400) : to - WINDOW_SECS[s.window];
+  return { from, to };
+}
+
+type Raw = Awaited<ReturnType<typeof load>>;
+
+export function useMarket(league: LeagueInfo | undefined, s: UiSettings) {
+  const [raw, setRaw] = useState<Raw | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const range = league ? windowRange(league, s) : null;
+  const name = league?.name;
+  const from = range?.from;
+  const to = range?.to;
+
+  useEffect(() => {
+    if (!name || from == null || to == null) return;
+    let live = true;
+    setLoading(true);
+    load(name, from, to)
+      .then((r) => {
+        if (live) (setRaw(r), setError(null));
+      })
+      .catch((e) => live && setError(String(e)))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [name, from, to]);
+
+  const { feePct, maxHops, minLiquidityDiv, minActivity, base } = s;
+  const view = useMemo(
+    () => (raw ? analyze(raw, { ...s, feePct, maxHops, minLiquidityDiv, minActivity, base }) : null),
+    // Only the analysis knobs matter here; other settings don't change results.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [raw, feePct, maxHops, minLiquidityDiv, minActivity, base],
+  );
+
+  return { view, error, loading };
+}
+
+async function load(league: string, from: number, to: number) {
+  const hours = Math.max(1, Math.round((to - from) / 3600));
+  // Trend slices: the first and last eighth of the window (at least an hour each).
+  const slice = Math.max(3600, Math.floor((to - from) / 8 / 3600) * 3600);
+  const [main, start, end] = await Promise.all([
+    api.window(league, from, to),
+    hours > 1 ? api.window(league, from, from + slice) : null,
+    hours > 1 ? api.window(league, to - slice, to) : null,
+  ]);
+  return { from, to, hours, main, start, end };
+}
+
+function analyze(raw: Awaited<ReturnType<typeof load>>, s: UiSettings): MarketView | null {
+  const metaById = new Map<ItemId, string>(Object.entries(raw.main.items).map(([id, m]) => [Number(id), m]));
+  const idByMeta = new Map<string, ItemId>([...metaById].map(([id, m]) => [m, id]));
+  const divine = idByMeta.get(BASES.divine);
+  if (divine === undefined) return null;
+
+  const market = buildMarket(raw.main.rows.map(toPair));
+  const values = valueAll(market, divine);
+  const liquidity = itemLiquidity(market, values);
+  const baseId = idByMeta.get(BASES[s.base]);
+  const baseInDiv = (baseId !== undefined && values.get(baseId)) || 1;
+  const minHours = Math.max(1, Math.ceil(raw.hours * s.minActivity));
+
+  const sideValues = (w: typeof raw.start) => (w ? valueAll(buildMarket(w.rows.map(toPair)), divine) : new Map());
+
+  return {
+    from: raw.from,
+    to: raw.to,
+    hours: raw.hours,
+    market,
+    metaOf: (id) => metaById.get(id),
+    idOf: (m) => idByMeta.get(m),
+    values,
+    liquidity,
+    baseInDiv,
+    cycles: findCycles(market, values, {
+      maxHops: s.maxHops,
+      feePct: s.feePct,
+      minLiquidity: s.minLiquidityDiv,
+      minHours,
+      minProfit: 0.002,
+      limit: 100,
+    }),
+    flips: findFlips(market.pairs, values, raw.hours, {
+      feePct: s.feePct,
+      minLiquidity: s.minLiquidityDiv,
+      minHours,
+      limit: 100,
+    }),
+    trends: rankTrends(sideValues(raw.start), sideValues(raw.end), liquidity, s.minLiquidityDiv),
+  };
+}
