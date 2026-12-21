@@ -136,7 +136,7 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
                     </td>
                     <td className="small">{s.option.route.path.map(name).join(" → ")}</td>
                     <td className="r">{num(s.units)}</td>
-                    <td className="r">{show(s.units * s.option.costDiv)}</td>
+                    <td className="r">{show(s.costDiv)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -149,8 +149,8 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
               <tr>
                 <th>Pay with</th>
                 <th>Route</th>
-                <th className="r" title="How much of the paying currency one unit costs">Each</th>
-                <th className="r">Each (value)</th>
+                <th className="r" title="Whole units of the paying currency that buy exactly the amount you asked for">Cost for {num(qty)}</th>
+                <th className="r">Cost (value)</th>
                 <th className="r" title="How much more than the item's market value you pay this way">vs market</th>
                 <th className="r">You hold</th>
                 <th className="r" title="How many your holding could buy">Can buy</th>
@@ -161,9 +161,9 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
                 <tr key={o.from}>
                   <td>{name(o.from)}</td>
                   <td className="small">{o.route.path.map(name).join(" → ")}</td>
-                  <td className="r">{num(o.costPerUnit)}</td>
+                  <td className="r">{num(o.spendForWant)}</td>
                   <td className="r">
-                    <Money v={v} div={o.costDiv} />
+                    <Money v={v} div={o.costDivForWant} />
                   </td>
                   <td className={`r ${o.premium <= 0.02 ? "good" : o.premium > 0.15 ? "bad" : ""}`}>{pct(o.premium)}</td>
                   <td className="r muted">{o.held ? num(o.held) : "-"}</td>

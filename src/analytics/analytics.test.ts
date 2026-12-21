@@ -133,6 +133,16 @@ describe("sourcing", () => {
     expect(plan.steps.reduce((s, x) => s + x.units, 0)).toBeCloseTo(30);
   });
 
+  it("only plans whole units and whole-unit spends, so the result is exactly the requested amount", () => {
+    const plan = planSourcing(market, values, T, 3, new Map([[C, 5], [E, 1000]]), o);
+    expect(plan.covered).toBe(3);
+    for (const s of plan.steps) {
+      expect(Number.isInteger(s.units)).toBe(true);
+      expect(Number.isInteger(s.spend)).toBe(true);
+    }
+    expect(plan.steps.reduce((n, s) => n + s.units, 0)).toBe(3);
+  });
+
   it("reports what holdings can't cover and still quotes unheld currencies", () => {
     const plan = planSourcing(market, values, T, 100, new Map([[C, 4]]), o);
     expect(plan.short).toBeCloseTo(98);
