@@ -88,11 +88,11 @@ export default function App() {
       fresh.push({ key, text, tab: t });
     };
     for (const c of view.cycles) {
-      if (!c.suspect && c.profit * 100 >= s.alertArbPct && c.bottleneck >= s.alertMinLiquidityDiv)
+      if (c.plan.mine && !c.suspect && c.profit * 100 >= s.alertArbPct && c.bottleneck >= s.alertMinLiquidityDiv)
         add(`arb:${c.path.join(">")}`, `Loop ${pct(c.profit)}: ${c.path.map((id) => nameOf(view.metaOf(id))).join(" → ")}`, "Arbitrage");
     }
     for (const f of view.flips) {
-      if (f.net * 100 >= s.alertFlipPct && f.liquidity >= s.alertMinLiquidityDiv)
+      if (f.plan.mine && f.net * 100 >= s.alertFlipPct && f.liquidity >= s.alertMinLiquidityDiv)
         add(`flip:${f.pair.a}-${f.pair.b}`, `Flip ${pct(f.net)}: ${nameOf(view.metaOf(f.pair.a))} / ${nameOf(view.metaOf(f.pair.b))}`, "Flips");
     }
     if (fresh.length) setAlerts((cur) => [...fresh.slice(0, 8), ...cur].slice(0, 20));
@@ -227,9 +227,9 @@ function Overview({ v, go, settings, onSettings }: { v: MarketView; go: (t: Tab)
   const best = useMemo(() => {
     const all: Opportunity[] = [
       ...v.cycles
-        .filter((c) => !c.suspect)
+        .filter((c) => c.plan.mine && !c.suspect)
         .map((c) => ({ key: "l" + c.path.join(">"), kind: "Loop" as const, tab: "Arbitrage" as Tab, text: c.plan.path.map(name).join(" → "), pct: c.profit, gainDiv: c.plan.gainDiv })),
-      ...v.flips.map((f) => ({ key: `f${f.pair.a}-${f.pair.b}`, kind: "Flip" as const, tab: "Flips" as Tab, text: `${name(f.plan.side)} ⇄ ${name(f.plan.other)}`, pct: f.net, gainDiv: f.plan.gainDiv })),
+      ...v.flips.filter((f) => f.plan.mine).map((f) => ({ key: `f${f.pair.a}-${f.pair.b}`, kind: "Flip" as const, tab: "Flips" as Tab, text: `${name(f.plan.side)} ⇄ ${name(f.plan.other)}`, pct: f.net, gainDiv: f.plan.gainDiv })),
     ];
     return all.filter((o) => o.gainDiv >= settings.minProfitDiv).sort((x, y) => y.gainDiv - x.gainDiv);
     // eslint-disable-next-line react-hooks/exhaustive-deps

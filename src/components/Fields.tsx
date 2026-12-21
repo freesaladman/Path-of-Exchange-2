@@ -86,7 +86,6 @@ export function ArbSettingsPanel({ s, onChange }: { s: ArbSettings; onChange: (p
   return (
     <Panel>
       {feeField(s.feePct, (feePct) => onChange({ feePct }), "a loop")}
-      {hopsField(s.maxHops, (maxHops) => onChange({ maxHops }), "loops")}
       {volumeField(s.minLiquidityDiv, (minLiquidityDiv) => onChange({ minLiquidityDiv }))}
       {activityField(s.minActivity, (minActivity) => onChange({ minActivity }))}
     </Panel>

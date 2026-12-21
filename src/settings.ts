@@ -17,7 +17,8 @@ export interface SourceSettings {
   minLiquidityDiv: number;
 }
 
-export interface ArbSettings extends SourceSettings {
+/** Loop length is fixed (see MAX_HOPS in useMarket). */
+export interface ArbSettings extends Omit<SourceSettings, "maxHops"> {
   /** Minimum share of window hours a pair must have traded (0-1). */
   minActivity: number;
 }
@@ -51,7 +52,7 @@ export const DEFAULTS: UiSettings = {
   league: null,
   window: "24h",
   source: { feePct: 0.5, maxHops: 4, minLiquidityDiv: 20 },
-  arb: { feePct: 0.5, maxHops: 4, minLiquidityDiv: 20, minActivity: 0.5 },
+  arb: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.5 },
   flip: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.25, minCrossings: 3 },
   overview: { minProfitDiv: 0.5 },
   alertArbPct: 3,

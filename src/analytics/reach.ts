@@ -17,6 +17,15 @@ export interface LoopPlan {
   end: number;
   /** Profit in divines. */
   gainDiv: number;
+  /** True when it starts from something you hold; false is the market-wide figure (10% of the thinnest hop). */
+  mine: boolean;
+}
+
+/** A loop sized to the market instead of your stack, for loops through nothing you hold. */
+export function marketLoop(c: Cycle, values: Map<ItemId, number>): LoopPlan {
+  const start = c.edges[0].from;
+  const spend = (c.bottleneck * MARKET_SHARE) / (values.get(start) || 1);
+  return { path: c.path, start, spend, end: spend * (1 + c.profit), gainDiv: c.profit * c.bottleneck * MARKET_SHARE, mine: false };
 }
 
 /**
@@ -50,7 +59,7 @@ export function planLoop(c: Cycle, held: Map<ItemId, number>, values: Map<ItemId
     const gainDiv = (amount - spend) * startValue;
     if (!best || gainDiv > best.gainDiv) {
       const path = [...c.path.slice(k, -1), ...c.path.slice(0, k), start];
-      best = { path, start, spend, end: amount, gainDiv };
+      best = { path, start, spend, end: amount, gainDiv, mine: true };
     }
   }
   return best;
@@ -65,6 +74,14 @@ export interface FlipPlan {
   buys: number;
   /** Expected profit in divines if you capture the flip's net swing. */
   gainDiv: number;
+  /** True when you hold one side; false is the market-wide figure (10% of the pair's volume). */
+  mine: boolean;
+}
+
+/** A flip sized to the market instead of your stack. */
+export function marketFlip(f: Flip, values: Map<ItemId, number>): FlipPlan {
+  const spend = (f.liquidity * MARKET_SHARE) / (values.get(f.pair.a) || 1);
+  return { side: f.pair.a, other: f.pair.b, spend, buys: spend * f.pair.mid, gainDiv: f.net * f.liquidity * MARKET_SHARE, mine: false };
 }
 
 /** How you'd work a flip from your side of the pair, or null if your stack can't buy one unit. */
@@ -81,7 +98,7 @@ export function planFlip(f: Flip, held: Map<ItemId, number>, values: Map<ItemId,
     const buys = spend * rate;
     if (buys < 1) continue;
     const gainDiv = spend * sideValue * f.net;
-    if (!best || gainDiv > best.gainDiv) best = { side, other, spend, buys, gainDiv };
+    if (!best || gainDiv > best.gainDiv) best = { side, other, spend, buys, gainDiv, mine: true };
   }
   return best;
 }

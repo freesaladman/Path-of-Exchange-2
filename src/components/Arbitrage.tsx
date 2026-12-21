@@ -20,7 +20,7 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
   );
   const pager = usePager(sorted.length, paged ? undefined : Infinity);
   if (!cycles.length)
-    return <p className="muted">No loops you can start with what you hold clear the filters in this window. Try a longer window or a lower minimum volume.</p>;
+    return <p className="muted">No loops clear the filters in this window. Try a longer window or a lower minimum volume.</p>;
   const name = (id: number) => nameOf(v.metaOf(id));
   return (
     <>
@@ -31,7 +31,7 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
           <Th k="profit" label="Profit" right />
           <Th k="worst" label="Range" right title="The loop if every step went one typical swing against you / for you. Sorts by the bad case." />
           <Th k="bottleneck" label="Bottleneck" right title="Smallest hop volume over the window" />
-          <th title="Starting from your own stock, capped at 10% of the thinnest market">You</th>
+          <th title="With your own stock where you hold part of the loop; otherwise the market-wide figure. Both are capped at 10% of the thinnest market.">You / market</th>
           <Th k="gain" label="Your profit" right />
         </tr>
       </thead>
@@ -66,6 +66,7 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
                 <Money v={v} div={c.bottleneck} />
               </td>
               <td className="small">
+                {c.plan.mine ? "" : "Market: "}
                 Put in {num(c.plan.spend)} {name(c.plan.start)}, get back {num(c.plan.end)}
               </td>
               <td className="r good">
@@ -85,35 +86,32 @@ export function Arbitrage({ v, settings, onSettings }: { v: MarketView; settings
   const [query, setQuery, ref] = useTypeToSearch();
   const [hideSuspect, setHideSuspect] = useState(true);
   const [safeOnly, setSafeOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useState(false);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return v.cycles.filter(
       (c) =>
         (!hideSuspect || !c.suspect) &&
         (!safeOnly || c.worst > 0) &&
+        (!mineOnly || c.plan.mine) &&
         (!q || c.path.some((id) => nameOf(v.metaOf(id)).toLowerCase().includes(q))),
     );
-  }, [v, query, hideSuspect, safeOnly]);
+  }, [v, query, hideSuspect, safeOnly, mineOnly]);
 
-  const panel = <ArbSettingsPanel s={settings} onChange={onSettings} />;
-  if (!v.held.size)
-    return (
-      <section>
-        {panel}
-        <p className="muted">Loops are limited to what you hold. Add holdings on the Portfolio tab first.</p>
-      </section>
-    );
   return (
     <section>
-      {panel}
+      <ArbSettingsPanel s={settings} onChange={onSettings} />
       <p className="muted">
-        Trade loops you can start with your own stock that come back with more than they started with, at the window's median prices and after the per-hop fee.
+        Every trade loop (up to 4 trades) that comes back with more than they started with, at the window's median prices and after the per-hop fee, ranked by what you would make from your own stock (or the market-wide figure when you hold none of it).
         Pairs priced far off the consensus (fat-finger fills, dumped markets) are dropped. These are leads to check on the exchange, not guaranteed fills.
       </p>
       <div className="row">
         <SearchBox query={query} setQuery={setQuery} inputRef={ref} placeholder="Filter by item…" count={shown.length} total={v.cycles.length} />
         <label title="Hide loops over 30% profit, which are almost always dumped markets">
           <input type="checkbox" checked={hideSuspect} onChange={(e) => setHideSuspect(e.target.checked)} /> Hide suspect
+        </label>
+        <label title="Only loops that start from something you hold">
+          <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Only mine
         </label>
         <label title="Only loops still profitable if every step goes one typical swing against you">
           <input type="checkbox" checked={safeOnly} onChange={(e) => setSafeOnly(e.target.checked)} /> Profitable in the bad case
