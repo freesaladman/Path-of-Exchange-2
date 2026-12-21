@@ -30,12 +30,18 @@ export interface FlipSettings {
   minCrossings: number;
 }
 
+export interface OverviewSettings {
+  /** Hide opportunities that would earn you less than this many divines. */
+  minProfitDiv: number;
+}
+
 export interface UiSettings {
   league: string | null;
   window: WindowKey;
   source: SourceSettings;
   arb: ArbSettings;
   flip: FlipSettings;
+  overview: OverviewSettings;
   alertArbPct: number;
   alertFlipPct: number;
   alertMinLiquidityDiv: number;
@@ -47,6 +53,7 @@ export const DEFAULTS: UiSettings = {
   source: { feePct: 0.5, maxHops: 4, minLiquidityDiv: 20 },
   arb: { feePct: 0.5, maxHops: 4, minLiquidityDiv: 20, minActivity: 0.5 },
   flip: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.25, minCrossings: 3 },
+  overview: { minProfitDiv: 0.5 },
   alertArbPct: 3,
   alertFlipPct: 10,
   alertMinLiquidityDiv: 100,
@@ -72,6 +79,7 @@ export function parseSettings(raw: string | undefined): UiSettings {
       alertFlipPct: p.alertFlipPct ?? DEFAULTS.alertFlipPct,
       alertMinLiquidityDiv: p.alertMinLiquidityDiv ?? DEFAULTS.alertMinLiquidityDiv,
       source: { ...DEFAULTS.source, ...defined({ feePct: old.feePct, maxHops: old.maxHops, minLiquidityDiv: old.minLiquidityDiv }), ...p.source },
+      overview: { ...DEFAULTS.overview, ...p.overview },
       arb: { ...DEFAULTS.arb, ...defined(old), ...p.arb },
       // Flips keep their own looser default activity; the old shared one was tuned for loops.
       flip: { ...DEFAULTS.flip, ...defined({ feePct: old.feePct, minLiquidityDiv: old.minLiquidityDiv }), ...p.flip },

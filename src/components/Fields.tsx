@@ -1,4 +1,4 @@
-import type { ArbSettings, FlipSettings, SourceSettings } from "../settings";
+import type { ArbSettings, FlipSettings, OverviewSettings, SourceSettings } from "../settings";
 
 /** A "?" badge that shows a plain-English explanation on hover. */
 export function Tip({ text }: { text: string }) {
@@ -105,6 +105,21 @@ export function FlipSettingsPanel({ s, onChange }: { s: FlipSettings; onChange: 
         hint="Price must swing back and forth at least this often"
         value={s.minCrossings}
         onChange={(n) => onChange({ minCrossings: Math.max(1, Math.round(n)) })}
+      />
+    </Panel>
+  );
+}
+
+export function OverviewSettingsPanel({ s, onChange }: { s: OverviewSettings; onChange: (p: Partial<OverviewSettings>) => void }) {
+  return (
+    <Panel>
+      <Num
+        label="Min profit (div)"
+        tip="The Best opportunities list hides any loop or flip that would earn you less than this many divines from your own stack (after fees, capped at 10% of the market). Raise it to cut out small stuff; lower it to see everything."
+        hint="Hide opportunities that pay less than this"
+        value={s.minProfitDiv}
+        step={0.1}
+        onChange={(n) => onChange({ minProfitDiv: Math.max(0, n) })}
       />
     </Panel>
   );

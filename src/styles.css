@@ -104,3 +104,5 @@ code { font-family: ui-monospace, Consolas, monospace; color: var(--text); overf
 .split .list .list-head input { margin-bottom: 0; }
 .split .list thead th { position: sticky; top: 38px; background: var(--bg); }
 .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin: 8px 0; }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: #1f1d27; }

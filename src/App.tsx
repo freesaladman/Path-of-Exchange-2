@@ -1,19 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Update } from "@tauri-apps/plugin-updater";
 import { DataDirSetup } from "./components/DataDir";
 import { findUpdate, installAndRestart } from "./updater";
 import { api, type Status } from "./api";
-import { CycleList, Arbitrage } from "./components/Arbitrage";
-import { FlipList, Flips } from "./components/Flips";
+import { Arbitrage } from "./components/Arbitrage";
+import { Flips } from "./components/Flips";
+import { OverviewSettingsPanel } from "./components/Fields";
 import { AppUpdater } from "./components/AppUpdater";
 import { Portfolio } from "./components/Portfolio";
 import { Settings } from "./components/Settings";
 import { Source } from "./components/Source";
 import { Trends } from "./components/Trends";
-import { ago, num, pct, when } from "./format";
-import { BASES, nameOf, loadStoredNames } from "./names";
+import { ago, pct, when } from "./format";
+import { nameOf, loadStoredNames } from "./names";
 import { Money, MoneyLegend } from "./components/Money";
-import { parseSettings, type ArbSettings, type FlipSettings, type SourceSettings, type UiSettings, type WindowKey } from "./settings";
+import { parseSettings, type ArbSettings, type FlipSettings, type OverviewSettings, type SourceSettings, type UiSettings, type WindowKey } from "./settings";
 import { useMarket, type MarketView } from "./useMarket";
 
 const TABS = ["Overview", "Portfolio", "Source", "Arbitrage", "Flips", "Trends", "Settings"] as const;
@@ -71,7 +72,7 @@ export default function App() {
       return next;
     });
 
-  const patchTab = <K extends "source" | "arb" | "flip">(key: K) => (patch: Partial<UiSettings[K]>) => update({ [key]: { ...s![key], ...patch } } as Partial<UiSettings>);
+  const patchTab = <K extends "source" | "arb" | "flip" | "overview">(key: K) => (patch: Partial<UiSettings[K]>) => update({ [key]: { ...s![key], ...patch } } as Partial<UiSettings>);
 
   const tracked = status?.leagues.filter((l) => l.tracked) ?? [];
   const league = tracked.find((l) => l.name === s?.league) ?? tracked[0];
@@ -183,7 +184,7 @@ export default function App() {
         ) : !view ? (
           <p className="muted">{sync.phase === "idle" ? "No data for this league yet." : "Collecting data… results appear as soon as the first hours land."}</p>
         ) : tab === "Overview" ? (
-          <Overview v={view} go={setTab} />
+          <Overview v={view} go={setTab} settings={s.overview} onSettings={patchTab("overview") as (p: Partial<OverviewSettings>) => void} />
         ) : tab === "Arbitrage" ? (
           <Arbitrage v={view} settings={s.arb} onSettings={patchTab("arb") as (p: Partial<ArbSettings>) => void} />
         ) : tab === "Flips" ? (
@@ -218,49 +219,46 @@ function SyncPill({ status, onSync }: { status: Status; onSync: () => void }) {
   );
 }
 
-function Overview({ v, go }: { v: MarketView; go: (t: Tab) => void }) {
-  const price = (meta: string) => {
-    const id = v.idOf(meta);
-    return id === undefined ? undefined : v.values.get(id);
-  };
-  const ex = price(BASES.exalted);
-  const chaos = price(BASES.chaos);
+type Opportunity = { key: string; kind: "Loop" | "Flip"; tab: Tab; text: string; pct: number; gainDiv: number };
+
+function Overview({ v, go, settings, onSettings }: { v: MarketView; go: (t: Tab) => void; settings: OverviewSettings; onSettings: (p: Partial<OverviewSettings>) => void }) {
+  const name = (id: number) => nameOf(v.metaOf(id));
+  // Loops and flips side by side, ranked by what your own stack would earn.
+  const best = useMemo(() => {
+    const all: Opportunity[] = [
+      ...v.cycles
+        .filter((c) => !c.suspect)
+        .map((c) => ({ key: "l" + c.path.join(">"), kind: "Loop" as const, tab: "Arbitrage" as Tab, text: c.plan.path.map(name).join(" → "), pct: c.profit, gainDiv: c.plan.gainDiv })),
+      ...v.flips.map((f) => ({ key: `f${f.pair.a}-${f.pair.b}`, kind: "Flip" as const, tab: "Flips" as Tab, text: `${name(f.plan.side)} ⇄ ${name(f.plan.other)}`, pct: f.net, gainDiv: f.plan.gainDiv })),
+    ];
+    return all.filter((o) => o.gainDiv >= settings.minProfitDiv).sort((x, y) => y.gainDiv - x.gainDiv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v, settings.minProfitDiv]);
   const liquid = [...v.liquidity].sort((a, b) => b[1] - a[1]).slice(0, 8);
   const movers = v.trends.slice(0, 8);
   return (
     <section className="overview">
-      <div className="cards">
-        <div className="card">
-          <small>1 Divine</small>
-          <b>{ex ? num(1 / ex) : "-"} ex</b>
-          <b>{chaos ? num(1 / chaos) : "-"} c</b>
-        </div>
-        <div className="card">
-          <small>Arbitrage loops</small>
-          <b>{v.cycles.filter((c) => !c.suspect).length}</b>
-          <span className="muted">best {v.cycles[0] ? pct(v.cycles[0].profit) : "-"}</span>
-        </div>
-        <div className="card">
-          <small>Flip candidates</small>
-          <b>{v.flips.length}</b>
-          <span className="muted">best {v.flips[0] ? pct(v.flips[0].net) : "-"}</span>
-        </div>
-        <div className="card">
-          <small>Window</small>
-          <b>{v.hours}h</b>
-          <span className="muted">{v.market.pairs.length} active pairs</span>
-        </div>
-      </div>
-      <div className="two">
-        <div>
-          <h3 onClick={() => go("Arbitrage")}>Loops through your holdings ›</h3>
-          <CycleList v={v} cycles={v.cycles.slice(0, 5)} />
-        </div>
-        <div>
-          <h3 onClick={() => go("Flips")}>Flips on your holdings ›</h3>
-          <FlipList v={v} flips={v.flips.slice(0, 5)} />
-        </div>
-      </div>
+      <OverviewSettingsPanel s={settings} onChange={onSettings} />
+      <h3>Best opportunities</h3>
+      {best.length === 0 ? (
+        <p className="muted">{v.held.size ? "Nothing you hold clears the minimum profit in this window." : "Add holdings on the Portfolio tab to see loops and flips."}</p>
+      ) : (
+        <table>
+          <tbody>
+            {best.slice(0, 5).map((o) => (
+              <tr key={o.key} className="clickable" onClick={() => go(o.tab)} title={`Open ${o.tab}`}>
+                <td className="muted">{o.kind}</td>
+                <td>{o.text}</td>
+                <td className="r good">{pct(o.pct)}</td>
+                <td className="r">
+                  <Money v={v} div={o.gainDiv} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {best.length > 5 && <p className="muted small">+{best.length - 5} more on the Arbitrage and Flips tabs.</p>}
       <div className="two">
         <div>
           <h3>Most traded</h3>
