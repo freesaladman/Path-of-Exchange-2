@@ -54,6 +54,8 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
   const targetValue = target !== undefined ? v.values.get(target) ?? 0 : 0;
   // Units of the target traded per hour across all its markets in the window.
   const perHour = target !== undefined ? (v.market.out.get(target) ?? []).reduce((s, e) => s + e.volFrom, 0) / v.hours : 0;
+  // Only quote currencies you hold enough of to pay the full whole-unit price yourself.
+  const quotable = plan?.options.filter((o) => o.held >= o.spendForWant) ?? [];
   const cheapestUnheld = plan?.options.find((o) => o.held === 0);
 
   return (
@@ -144,6 +146,9 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
           )}
 
           <h3>All quotes</h3>
+          {quotable.length === 0 ? (
+            <p className="muted">No single currency you hold covers the full amount. See the plan above for what you can do with a mix.</p>
+          ) : (
           <table>
             <thead>
               <tr>
@@ -157,7 +162,7 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
               </tr>
             </thead>
             <tbody>
-              {plan.options.map((o) => (
+              {quotable.map((o) => (
                 <tr key={o.from}>
                   <td>{name(o.from)}</td>
                   <td className="small">{o.route.path.map(name).join(" → ")}</td>
@@ -172,6 +177,7 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
               ))}
             </tbody>
           </table>
+          )}
           <p className="muted small">
             Costs use the window's mean prices; check the live rate in game before placing orders. Routes skip markets thinner than your min volume setting.
           </p>
