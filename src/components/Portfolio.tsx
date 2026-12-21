@@ -8,7 +8,7 @@ import { allItems, BASES, metasByName, nameOf, type BaseKey } from "../names";
 import { valueSeries, type Point } from "../series";
 import type { UiSettings } from "../settings";
 import type { MarketView } from "../useMarket";
-import { ValueChart } from "./Trends";
+import { ValueChart, type BaseSeries } from "./Trends";
 
 interface Props {
   v: MarketView;
@@ -24,6 +24,7 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
   const [qty, setQty] = useState("");
   const [target, setTarget] = useState<BaseKey>(settings.base);
   const [history, setHistory] = useState<Point[] | null>(null);
+  const [historyBases, setHistoryBases] = useState<BaseSeries>({});
   const items = useMemo(allItems, []);
   const byName = useMemo(() => new Map(items.map((i) => [i.name.toLowerCase(), i.meta])), [items]);
 
@@ -104,8 +105,10 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
     if (!holdingIds.length || divine === undefined || v.hours < 2) return setHistory(null);
     let live = true;
     const bridges = [v.idOf(BASES.exalted), v.idOf(BASES.chaos)].filter((x): x is ItemId => x !== undefined);
-    valueSeries(league, v.from, v.to, holdingIds, divine, bridges).then((series) => {
+    valueSeries(league, v.from, v.to, [...new Set([...holdingIds, ...bridges])], divine, bridges).then((series) => {
       if (!live) return;
+      const [exId, chaosId] = [v.idOf(BASES.exalted), v.idOf(BASES.chaos)];
+      setHistoryBases({ exalted: exId !== undefined ? series.get(exId) : undefined, chaos: chaosId !== undefined ? series.get(chaosId) : undefined });
       const totals = new Map<number, number>();
       for (const r of valued.rows) {
         if (r.item === undefined) continue;
@@ -219,7 +222,7 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
       <h2 className="total">
         Total: {num(valued.total / v.baseInDiv)} {unit}
       </h2>
-      {history && history.length > 1 && <ValueChart points={history} unit={unit} baseInDiv={v.baseInDiv} />}
+      {history && history.length > 1 && <ValueChart points={history} bases={historyBases} />}
 
       <div className="row">
         <input

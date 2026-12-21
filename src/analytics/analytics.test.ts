@@ -3,6 +3,7 @@ import { findCycles } from "./arbitrage";
 import { findFlips } from "./flips";
 import { buildMarket, withoutOutliers, type Pair } from "./market";
 import { bestRoute, valueHoldings } from "./portfolio";
+import { planSourcing } from "./sourcing";
 import { rankTrends, seriesStats } from "./trends";
 import { valueAll } from "./valuation";
 
@@ -103,5 +104,27 @@ describe("trends", () => {
     const s = seriesStats([0, 1, 2, 3].map((d) => ({ t: d * 86_400, v: 1.1 ** d })))!;
     expect(s.slopePerDay).toBeCloseTo(0.1, 6);
     expect(s.volatility).toBeCloseTo(0, 6);
+  });
+});
+
+describe("sourcing", () => {
+  const o = { maxHops: 3, feePct: 0, minLiquidity: 0, alsoQuote: [D] };
+
+  it("ranks sources by divine cost and spends the cheapest first", () => {
+    // Thing costs 2 chaos direct (0.08 div) or 40 ex (0.1 div): chaos goes first.
+    const plan = planSourcing(market, values, T, 30, new Map([[C, 4], [E, 1000]]), o);
+    expect(plan.options[0].costDiv).toBeLessThanOrEqual(plan.options[1].costDiv);
+    // 4 chaos buys 2; the other 28 come from Exalted.
+    expect(plan.steps[0].option.from).toBe(C);
+    expect(plan.steps[0].units).toBeCloseTo(2);
+    expect(plan.covered).toBe(30);
+    expect(plan.short).toBe(0);
+    expect(plan.steps.reduce((s, x) => s + x.units, 0)).toBeCloseTo(30);
+  });
+
+  it("reports what holdings can't cover and still quotes unheld currencies", () => {
+    const plan = planSourcing(market, values, T, 100, new Map([[C, 4]]), o);
+    expect(plan.short).toBeCloseTo(98);
+    expect(plan.options.some((x) => x.from === D && x.held === 0)).toBe(true);
   });
 });

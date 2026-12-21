@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { ItemId } from "../analytics/market";
 import { seriesStats } from "../analytics/trends";
 import { num, pct, when } from "../format";
@@ -7,20 +7,62 @@ import { BASES, nameOf } from "../names";
 import { valueSeries, type Point } from "../series";
 import type { MarketView } from "../useMarket";
 
-export function ValueChart({ points, unit, baseInDiv }: { points: Point[]; unit: string; baseInDiv: number }) {
-  const data = points.map((p) => ({ t: p.t, v: p.v / baseInDiv }));
+const LINES = [
+  { key: "div", label: "Divine", color: "#6fcf8a" },
+  { key: "ex", label: "Exalted", color: "#d4a84c" },
+  { key: "c", label: "Chaos", color: "#5aa6e8" },
+] as const;
+
+/** Exalted and Chaos values (in divines) per bucket, to restate a divine series in each unit. */
+export interface BaseSeries {
+  exalted?: Point[];
+  chaos?: Point[];
+}
+
+/**
+ * Value over time in Divine, Exalted and Chaos at once. The three are on wildly different
+ * scales, so each line is % change since the window start; the tooltip shows real values.
+ */
+export function ValueChart({ points, bases }: { points: Point[]; bases: BaseSeries }) {
+  const ex = new Map((bases.exalted ?? []).map((p) => [p.t, p.v]));
+  const ch = new Map((bases.chaos ?? []).map((p) => [p.t, p.v]));
+  const rows = points.map((p) => ({
+    t: p.t,
+    div: p.v,
+    ex: ex.get(p.t) ? p.v / ex.get(p.t)! : undefined,
+    c: ch.get(p.t) ? p.v / ch.get(p.t)! : undefined,
+  }));
+  const first = Object.fromEntries(LINES.map((l) => [l.key, rows.find((r) => r[l.key] !== undefined)?.[l.key]]));
+  const data = rows.map((r) => {
+    const out: Record<string, number | undefined> = { t: r.t };
+    for (const l of LINES) {
+      const v = r[l.key];
+      out[l.key] = v;
+      out[`${l.key}Pct`] = v !== undefined && first[l.key] ? (v / first[l.key]! - 1) * 100 : undefined;
+    }
+    return out;
+  });
+
   return (
     <ResponsiveContainer width="100%" height={260}>
       <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
         <CartesianGrid stroke="#2a2833" vertical={false} />
         <XAxis dataKey="t" type="number" domain={["dataMin", "dataMax"]} tickFormatter={(t) => when(t)} stroke="#8a8697" fontSize={11} minTickGap={60} />
-        <YAxis stroke="#8a8697" fontSize={11} width={60} tickFormatter={(x) => num(x)} domain={["auto", "auto"]} />
+        <YAxis stroke="#8a8697" fontSize={11} width={50} tickFormatter={(x) => `${x > 0 ? "+" : ""}${Number(x).toFixed(0)}%`} domain={["auto", "auto"]} />
         <Tooltip
           contentStyle={{ background: "#1c1a23", border: "1px solid #3a3645" }}
           labelFormatter={(t) => when(Number(t))}
-          formatter={(x) => [`${num(Number(x))} ${unit}`, "value"]}
+          formatter={(_x, _name, item) => {
+            const key = String(item.dataKey).replace("Pct", "") as (typeof LINES)[number]["key"];
+            const line = LINES.find((l) => l.key === key)!;
+            const row = item.payload as Record<string, number>;
+            return [`${num(row[key])} ${key} (${pct(row[`${key}Pct`] / 100)})`, line.label];
+          }}
         />
-        <Line type="monotone" dataKey="v" stroke="#d4a84c" dot={false} strokeWidth={2} isAnimationActive={false} />
+        <Legend wrapperStyle={{ fontSize: 11 }} />
+        {LINES.map((l) => (
+          <Line key={l.key} name={l.label} type="monotone" dataKey={`${l.key}Pct`} stroke={l.color} dot={false} strokeWidth={2} isAnimationActive={false} connectNulls />
+        ))}
       </LineChart>
     </ResponsiveContainer>
   );
@@ -29,6 +71,7 @@ export function ValueChart({ points, unit, baseInDiv }: { points: Point[]; unit:
 export function Trends({ v, league, unit }: { v: MarketView; league: string; unit: string }) {
   const [selected, setSelected] = useState<ItemId | null>(null);
   const [points, setPoints] = useState<Point[] | null>(null);
+  const [bases, setBases] = useState<BaseSeries>({});
   const [filter, setFilter] = useState("");
   const divine = v.idOf(BASES.divine)!;
   const bridges = [v.idOf(BASES.exalted), v.idOf(BASES.chaos)].filter((x): x is ItemId => x !== undefined);
@@ -43,7 +86,12 @@ export function Trends({ v, league, unit }: { v: MarketView; league: string; uni
     if (current == null) return;
     let live = true;
     setPoints(null);
-    valueSeries(league, v.from, v.to, [current], divine, bridges).then((m) => live && setPoints(m.get(current) ?? []));
+    const [exId, chaosId] = [v.idOf(BASES.exalted), v.idOf(BASES.chaos)];
+    valueSeries(league, v.from, v.to, [current, ...bridges], divine, bridges).then((m) => {
+      if (!live) return;
+      setBases({ exalted: exId !== undefined ? m.get(exId) : undefined, chaos: chaosId !== undefined ? m.get(chaosId) : undefined });
+      setPoints(m.get(current) ?? []);
+    });
     return () => {
       live = false;
     };
@@ -62,7 +110,7 @@ export function Trends({ v, league, unit }: { v: MarketView; league: string; uni
           <thead>
             <tr>
               <th>Item</th>
-              <th className="r">Now</th>
+              <th className="r">Now ({unit})</th>
               <th className="r">Change</th>
             </tr>
           </thead>
@@ -92,7 +140,7 @@ export function Trends({ v, league, unit }: { v: MarketView; league: string; uni
             </span>
           </div>
         )}
-        {points ? <ValueChart points={points} unit={unit} baseInDiv={v.baseInDiv} /> : <p className="muted">Loading…</p>}
+        {points ? <ValueChart points={points} bases={bases} /> : <p className="muted">Loading…</p>}
         <p className="muted small">Your holdings, biggest movers first. Change compares the first and last eighth of the window.</p>
       </div>
     </section>

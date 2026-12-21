@@ -4,13 +4,14 @@ import { CycleList, Arbitrage } from "./components/Arbitrage";
 import { FlipList, Flips } from "./components/Flips";
 import { Portfolio } from "./components/Portfolio";
 import { Settings } from "./components/Settings";
+import { Source } from "./components/Source";
 import { Trends } from "./components/Trends";
 import { ago, num, pct, when } from "./format";
 import { BASE_LABEL, BASES, nameOf, loadStoredNames, type BaseKey } from "./names";
 import { parseSettings, type UiSettings, type WindowKey } from "./settings";
 import { useMarket, type MarketView } from "./useMarket";
 
-const TABS = ["Overview", "Arbitrage", "Flips", "Trends", "Portfolio", "Settings"] as const;
+const TABS = ["Overview", "Portfolio", "Source", "Arbitrage", "Flips", "Trends", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 const WINDOWS: WindowKey[] = ["1h", "6h", "24h", "7d", "30d", "league"];
 
@@ -158,6 +159,8 @@ export default function App() {
           <Flips v={view} unit={unit} />
         ) : tab === "Trends" ? (
           <Trends v={view} league={league!.name} unit={unit} />
+        ) : tab === "Source" ? (
+          <Source v={view} unit={unit} settings={s} holdings={holdings} />
         ) : (
           <Portfolio v={view} league={league!.name} unit={unit} settings={s} holdings={holdings} onHoldings={setHoldings} />
         )}
