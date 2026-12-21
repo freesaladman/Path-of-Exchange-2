@@ -76,7 +76,28 @@ export default function App() {
 
   const tracked = status?.leagues.filter((l) => l.tracked) ?? [];
   const league = tracked.find((l) => l.name === s?.league) ?? tracked[0];
-  const { view, error, loading } = useMarket(league, s ?? parseSettings(undefined), holdings);
+  // Arbitrage and flip thresholds drive a slow whole-market search, so they only apply when the user recalculates.
+  const [applied, setApplied] = useState<{ arb: ArbSettings; flip: FlipSettings } | null>(null);
+  const [recalculating, setRecalculating] = useState(false);
+  useEffect(() => {
+    if (s && !applied) setApplied({ arb: s.arb, flip: s.flip });
+  }, [s, applied]);
+  const effective = useMemo(() => {
+    const base = s ?? parseSettings(undefined);
+    return applied ? { ...base, arb: applied.arb, flip: applied.flip } : base;
+  }, [s, applied]);
+  const pendingArb = !!s && !!applied && JSON.stringify(s.arb) !== JSON.stringify(applied.arb);
+  const pendingFlip = !!s && !!applied && JSON.stringify(s.flip) !== JSON.stringify(applied.flip);
+  const applyThresholds = () => {
+    if (!s) return;
+    setRecalculating(true);
+    // Let the "recalculating" banner paint before the search blocks the UI.
+    setTimeout(() => {
+      setApplied({ arb: s.arb, flip: s.flip });
+      setTimeout(() => setRecalculating(false), 0);
+    }, 60);
+  };
+  const { view, error, loading } = useMarket(league, effective, holdings);
 
   // Raise in-app alerts for opportunities we haven't flagged yet this session.
   useEffect(() => {
@@ -186,9 +207,9 @@ export default function App() {
         ) : tab === "Overview" ? (
           <Overview v={view} go={setTab} settings={s.overview} onSettings={patchTab("overview") as (p: Partial<OverviewSettings>) => void} />
         ) : tab === "Arbitrage" ? (
-          <Arbitrage v={view} settings={s.arb} onSettings={patchTab("arb") as (p: Partial<ArbSettings>) => void} />
+          <Arbitrage v={view} settings={s.arb} onSettings={patchTab("arb") as (p: Partial<ArbSettings>) => void} pending={pendingArb} busy={recalculating} onApply={applyThresholds} />
         ) : tab === "Flips" ? (
-          <Flips v={view} settings={s.flip} onSettings={patchTab("flip") as (p: Partial<FlipSettings>) => void} />
+          <Flips v={view} settings={s.flip} onSettings={patchTab("flip") as (p: Partial<FlipSettings>) => void} pending={pendingFlip} busy={recalculating} onApply={applyThresholds} />
         ) : tab === "Trends" ? (
           <Trends v={view} league={league!.name} />
         ) : tab === "Source" ? (

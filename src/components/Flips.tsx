@@ -5,7 +5,7 @@ import { Money } from "./Money";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 import { useMemo, useState } from "react";
-import { FlipSettingsPanel } from "./Fields";
+import { ApplyBar, FlipSettingsPanel } from "./Fields";
 import type { FlipSettings } from "../settings";
 import { SearchBox, usePager, useSorted, useTypeToSearch } from "./table";
 
@@ -72,7 +72,7 @@ export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[];
   );
 }
 
-export function Flips({ v, settings, onSettings }: { v: MarketView; settings: FlipSettings; onSettings: (p: Partial<FlipSettings>) => void }) {
+export function Flips({ v, settings, onSettings, pending, busy, onApply }: { v: MarketView; settings: FlipSettings; onSettings: (p: Partial<FlipSettings>) => void; pending: boolean; busy: boolean; onApply: () => void }) {
   const [query, setQuery, ref] = useTypeToSearch();
   const [mineOnly, setMineOnly] = useState(false);
   const shown = useMemo(() => {
@@ -81,6 +81,7 @@ export function Flips({ v, settings, onSettings }: { v: MarketView; settings: Fl
   }, [v, query, mineOnly]);
   return (
     <section>
+      <ApplyBar pending={pending} busy={busy} onApply={onApply} />
       <FlipSettingsPanel s={settings} onChange={onSettings} />
       <p className="muted">
         Every pair whose hourly price swings enough to buy low and sell back high on the same pair. "Buy at" is a ceiling: place your A→B order at that price or lower (the in-game rate is often a bit lower, which is better). "Sell at" is a floor for your B→A order. Only where the price really goes back and forth (a single dip that recovered doesn't count), ranked by your expected profit (or the market-wide figure on pairs you don't hold).

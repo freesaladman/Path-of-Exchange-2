@@ -106,3 +106,6 @@ code { font-family: ui-monospace, Consolas, monospace; color: var(--text); overf
 .pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin: 8px 0; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: #1f1d27; }
+.banner-warn, .banner-busy { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-radius: 6px; padding: 8px 12px; margin: 0 0 10px; }
+.banner-warn { background: #2a2110; border: 1px solid var(--warn); color: var(--warn); }
+.banner-busy { background: #131f2b; border: 1px solid #5aa6e8; color: #5aa6e8; }

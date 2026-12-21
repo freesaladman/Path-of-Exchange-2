@@ -5,7 +5,7 @@ import { num, pct, rateText } from "../format";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 import { Money } from "./Money";
-import { ArbSettingsPanel } from "./Fields";
+import { ApplyBar, ArbSettingsPanel } from "./Fields";
 import type { ArbSettings } from "../settings";
 import { SearchBox, usePager, useSorted, useTypeToSearch } from "./table";
 
@@ -82,7 +82,7 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
   );
 }
 
-export function Arbitrage({ v, settings, onSettings }: { v: MarketView; settings: ArbSettings; onSettings: (p: Partial<ArbSettings>) => void }) {
+export function Arbitrage({ v, settings, onSettings, pending, busy, onApply }: { v: MarketView; settings: ArbSettings; onSettings: (p: Partial<ArbSettings>) => void; pending: boolean; busy: boolean; onApply: () => void }) {
   const [query, setQuery, ref] = useTypeToSearch();
   const [hideSuspect, setHideSuspect] = useState(true);
   const [safeOnly, setSafeOnly] = useState(false);
@@ -100,6 +100,7 @@ export function Arbitrage({ v, settings, onSettings }: { v: MarketView; settings
 
   return (
     <section>
+      <ApplyBar pending={pending} busy={busy} onApply={onApply} />
       <ArbSettingsPanel s={settings} onChange={onSettings} />
       <p className="muted">
         Every trade loop (up to 4 trades) that comes back with more than they started with, at the window's median prices and after the per-hop fee, ranked by what you would make from your own stock (or the market-wide figure when you hold none of it).

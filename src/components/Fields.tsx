@@ -123,3 +123,22 @@ export function OverviewSettingsPanel({ s, onChange }: { s: OverviewSettings; on
     </Panel>
   );
 }
+
+/** Shown above Arbitrage and Flips: thresholds only take effect when the user recalculates, because the full-market search is slow. */
+export function ApplyBar({ pending, busy, onApply }: { pending: boolean; busy: boolean; onApply: () => void }) {
+  if (!pending && !busy) return null;
+  return (
+    <div className={busy ? "banner-busy" : "banner-warn"}>
+      {busy ? (
+        <span>Recalculating every loop and flip in the market… this can take a few seconds and the app may be unresponsive until it finishes.</span>
+      ) : (
+        <>
+          <span>
+            <b>Settings changed but not applied.</b> The results below still use the previous settings. Recalculating searches the whole market and can take a few seconds.
+          </span>
+          <button onClick={onApply}>Recalculate</button>
+        </>
+      )}
+    </div>
+  );
+}
