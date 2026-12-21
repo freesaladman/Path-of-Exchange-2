@@ -3,7 +3,7 @@ import type { ItemId } from "../analytics/market";
 import { bestRoute, valueHoldings } from "../analytics/portfolio";
 import { api } from "../api";
 import { num, pct } from "../format";
-import { parseItemText } from "../itemText";
+import { lookupNames, parseItemText } from "../itemText";
 import { allItems, BASES, metasByName, nameOf, type BaseKey } from "../names";
 import { valueSeries, type Point } from "../series";
 import type { UiSettings } from "../settings";
@@ -48,12 +48,14 @@ export function Portfolio({ v, league, unit, settings, holdings, onHoldings }: P
       const next = { ...holdings };
       const done: string[] = [];
       const unknown: string[] = [];
-      for (const { name, qty } of stacks) {
+      for (const stack of stacks) {
+        const { qty } = stack;
+        const name = lookupNames(stack).find((n) => metasByName(n).length) ?? stack.name;
         const metas = metasByName(name);
         // Prefer the id that actually trades, if a name maps to several.
         const meta = metas.find((m) => v.idOf(m) !== undefined) ?? metas[0];
         if (!meta) {
-          unknown.push(name);
+          unknown.push(lookupNames(stack)[0]);
           continue;
         }
         await api.setHolding(meta, qty);

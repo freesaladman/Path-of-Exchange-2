@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseItemText } from "./itemText";
+import { lookupNames, parseItemText } from "./itemText";
 
 const exalt = `Item Class: Stackable Currency
 Rarity: Currency
@@ -30,6 +30,13 @@ describe("parseItemText", () => {
   it("reads several items pasted together", () => {
     const chaos = exalt.replace("Exalted Orb", "Chaos Orb").replace("1,234", "88");
     expect(parseItemText(exalt + "\n" + chaos).map((s) => s.name)).toEqual(["Exalted Orb", "Chaos Orb"]);
+  });
+
+  it("reads the gem level so uncut gems resolve to their exchange name", () => {
+    const gem = "Item Class: Uncut Skill Gems\nRarity: Currency\nUncut Skill Gem\n--------\nLevel: 18 (Max)\n--------\nStack Size: 7/20\n--------\nCreates a Skill Gem";
+    const [s] = parseItemText(gem);
+    expect(s).toEqual({ name: "Uncut Skill Gem", qty: 7, level: 18 });
+    expect(lookupNames(s)).toEqual(["Uncut Skill Gem (Level 18)", "Uncut Skill Gem"]);
   });
 
   it("ignores text that isn't item text", () => {

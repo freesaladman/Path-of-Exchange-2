@@ -13,6 +13,13 @@
 export interface CopiedStack {
   name: string;
   qty: number;
+  /** "Level: N" line, present on gems. The exchange lists uncut gems as "Name (Level N)". */
+  level?: number;
+}
+
+/** Names to look the stack up by, most specific first. */
+export function lookupNames(s: CopiedStack): string[] {
+  return s.level ? [`${s.name} (Level ${s.level})`, s.name] : [s.name];
 }
 
 const SEPARATOR = /^-{4,}$/;
@@ -43,10 +50,14 @@ function parseBlock(block: string): CopiedStack | null {
   }
   if (!name) return null;
 
+  const levelLine = lines.find((l) => /^Level:\s*\d/.test(l));
+  const level = levelLine ? Number(levelLine.match(/\d+/)![0]) : undefined;
+  const withLevel = (qty: number): CopiedStack => (level ? { name, qty, level } : { name, qty });
+
   const stackLine = lines.find((l) => l.startsWith("Stack Size:"));
-  if (!stackLine) return { name, qty: 1 };
+  if (!stackLine) return withLevel(1);
   // "Stack Size: 1,234/5,000" (separators vary by locale: , . space or none)
   const current = stackLine.slice("Stack Size:".length).split("/")[0];
   const qty = Number(current.replace(/[^\d]/g, ""));
-  return Number.isFinite(qty) && qty > 0 ? { name, qty } : null;
+  return Number.isFinite(qty) && qty > 0 ? withLevel(qty) : null;
 }
