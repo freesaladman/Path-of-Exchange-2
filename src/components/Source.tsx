@@ -4,16 +4,18 @@ import { planSourcing } from "../analytics/sourcing";
 import { num, pct } from "../format";
 import { Money } from "./Money";
 import { BASES, nameOf } from "../names";
-import type { UiSettings } from "../settings";
+import type { SourceSettings } from "../settings";
+import { SourceSettingsPanel } from "./Fields";
 import type { MarketView } from "../useMarket";
 
 interface Props {
   v: MarketView;
-  settings: UiSettings;
+  settings: SourceSettings;
+  onSettings: (p: Partial<SourceSettings>) => void;
   holdings: Record<string, number>;
 }
 
-export function Source({ v, settings, holdings }: Props) {
+export function Source({ v, settings, onSettings, holdings }: Props) {
   const [pick, setPick] = useState("");
   const [want, setWant] = useState("1");
 
@@ -52,10 +54,13 @@ export function Source({ v, settings, holdings }: Props) {
   const targetValue = target !== undefined ? v.values.get(target) ?? 0 : 0;
   // Units of the target traded per hour across all its markets in the window.
   const perHour = target !== undefined ? (v.market.out.get(target) ?? []).reduce((s, e) => s + e.volFrom, 0) / v.hours : 0;
+  // Only quote currencies you hold enough of to pay the full whole-unit price yourself.
+  const quotable = plan?.options.filter((o) => o.held >= o.spendForWant) ?? [];
   const cheapestUnheld = plan?.options.find((o) => o.held === 0);
 
   return (
     <section>
+      <SourceSettingsPanel s={settings} onChange={onSettings} />
       <p className="muted">
         Pick something sold on the currency exchange and how many you want. This finds the cheapest way to buy it with what you hold, including
         multi-step routes, after the per-hop fee. Only exchange items work (currency, omens, essences, uncut gems, soul cores…), not uniques or rares.
@@ -133,7 +138,7 @@ export function Source({ v, settings, holdings }: Props) {
                     </td>
                     <td className="small">{s.option.route.path.map(name).join(" → ")}</td>
                     <td className="r">{num(s.units)}</td>
-                    <td className="r">{show(s.units * s.option.costDiv)}</td>
+                    <td className="r">{show(s.costDiv)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -141,26 +146,29 @@ export function Source({ v, settings, holdings }: Props) {
           )}
 
           <h3>All quotes</h3>
+          {quotable.length === 0 ? (
+            <p className="muted">No single currency you hold covers the full amount. See the plan above for what you can do with a mix.</p>
+          ) : (
           <table>
             <thead>
               <tr>
                 <th>Pay with</th>
                 <th>Route</th>
-                <th className="r" title="How much of the paying currency one unit costs">Each</th>
-                <th className="r">Each (value)</th>
+                <th className="r" title="Whole units of the paying currency that buy exactly the amount you asked for">Cost for {num(qty)}</th>
+                <th className="r">Cost (value)</th>
                 <th className="r" title="How much more than the item's market value you pay this way">vs market</th>
                 <th className="r">You hold</th>
                 <th className="r" title="How many your holding could buy">Can buy</th>
               </tr>
             </thead>
             <tbody>
-              {plan.options.map((o) => (
+              {quotable.map((o) => (
                 <tr key={o.from}>
                   <td>{name(o.from)}</td>
                   <td className="small">{o.route.path.map(name).join(" → ")}</td>
-                  <td className="r">{num(o.costPerUnit)}</td>
+                  <td className="r">{num(o.spendForWant)}</td>
                   <td className="r">
-                    <Money v={v} div={o.costDiv} />
+                    <Money v={v} div={o.costDivForWant} />
                   </td>
                   <td className={`r ${o.premium <= 0.02 ? "good" : o.premium > 0.15 ? "bad" : ""}`}>{pct(o.premium)}</td>
                   <td className="r muted">{o.held ? num(o.held) : "-"}</td>
@@ -169,6 +177,7 @@ export function Source({ v, settings, holdings }: Props) {
               ))}
             </tbody>
           </table>
+          )}
           <p className="muted small">
             Costs use the window's mean prices; check the live rate in game before placing orders. Routes skip markets thinner than your min volume setting.
           </p>

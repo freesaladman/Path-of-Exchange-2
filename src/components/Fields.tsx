@@ -1,0 +1,144 @@
+import type { ArbSettings, FlipSettings, OverviewSettings, SourceSettings } from "../settings";
+
+/** A "?" badge that shows a plain-English explanation on hover. */
+export function Tip({ text }: { text: string }) {
+  return (
+    <span className="tip" tabIndex={0} data-tip={text}>
+      ?
+    </span>
+  );
+}
+
+export function Num({ label, hint, tip, value, step, onChange }: { label: string; hint: string; tip: string; value: number; step?: number; onChange: (n: number) => void }) {
+  return (
+    <label className="field">
+      <span>
+        {label} <Tip text={tip} />
+      </span>
+      <input type="number" step={step ?? 1} value={value} onChange={(e) => e.target.value !== "" && onChange(Number(e.target.value))} />
+      <small>{hint}</small>
+    </label>
+  );
+}
+
+const feeField = (value: number, onChange: (n: number) => void, what: string) => (
+  <Num
+    label="Fee per hop (%)"
+    tip={`Every trade on the exchange costs a little: the gold fee, plus usually a slightly worse rate than the average. This knocks that % off each trade in ${what}. Example: at 0.5%, a 3-trade loop must make more than ~1.5% just to break even. Raise it to only see results that clear a bigger safety margin.`}
+    hint="Haircut per trade for gold fees and slippage"
+    value={value}
+    step={0.1}
+    onChange={onChange}
+  />
+);
+
+const volumeField = (value: number, onChange: (n: number) => void) => (
+  <Num
+    label="Min volume per hop (div)"
+    tip="Ignores any market that traded less than this much (in divines) during the selected window. Thin markets show fake-looking deals because one odd trade sets the price, and you can't actually trade much in them. Raise it for safer, bigger markets; lower it to see more niche items."
+    hint="Ignore pairs that traded less than this over the window"
+    value={value}
+    onChange={onChange}
+  />
+);
+
+const activityField = (value: number, onChange: (n: number) => void) => (
+  <Num
+    label="Min activity (%)"
+    tip="A market must have traded in at least this share of the window's hours to count. At 50% on a 24h window, a pair needs trades in 12+ different hours. Filters out markets that only woke up once, which is where most bogus prices come from. Lower it to see quieter markets."
+    hint="Pairs must have traded in this share of the window's hours"
+    value={Math.round(value * 100)}
+    onChange={(p) => onChange(Math.min(100, Math.max(0, p)) / 100)}
+  />
+);
+
+const hopsField = (value: number, onChange: (n: number) => void, what: string) => (
+  <Num
+    label="Max hops"
+    tip={`The most trades in a row the app will chain together, e.g. Chaos → Exalted → Omen → Divine is 3 hops. More hops can find better ${what} but each one adds fees and risk that a price moves while you're mid-way. 3 or 4 is sensible.`}
+    hint={`Longest ${what.replace(/s$/, "")} (3-5)`}
+    value={value}
+    onChange={(n) => onChange(Math.min(5, Math.max(3, n)))}
+  />
+);
+
+/** A collapsible block of thresholds that belongs to one tab. */
+function Panel({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="settings tab-settings">
+      <summary>Settings</summary>
+      <div className="grid">{children}</div>
+    </details>
+  );
+}
+
+export function SourceSettingsPanel({ s, onChange }: { s: SourceSettings; onChange: (p: Partial<SourceSettings>) => void }) {
+  return (
+    <Panel>
+      {feeField(s.feePct, (feePct) => onChange({ feePct }), "a route")}
+      {hopsField(s.maxHops, (maxHops) => onChange({ maxHops }), "routes")}
+      {volumeField(s.minLiquidityDiv, (minLiquidityDiv) => onChange({ minLiquidityDiv }))}
+    </Panel>
+  );
+}
+
+export function ArbSettingsPanel({ s, onChange }: { s: ArbSettings; onChange: (p: Partial<ArbSettings>) => void }) {
+  return (
+    <Panel>
+      {feeField(s.feePct, (feePct) => onChange({ feePct }), "a loop")}
+      {volumeField(s.minLiquidityDiv, (minLiquidityDiv) => onChange({ minLiquidityDiv }))}
+      {activityField(s.minActivity, (minActivity) => onChange({ minActivity }))}
+    </Panel>
+  );
+}
+
+export function FlipSettingsPanel({ s, onChange }: { s: FlipSettings; onChange: (p: Partial<FlipSettings>) => void }) {
+  return (
+    <Panel>
+      {feeField(s.feePct, (feePct) => onChange({ feePct }), "a flip (it is paid twice: buy, then sell back)")}
+      {volumeField(s.minLiquidityDiv, (minLiquidityDiv) => onChange({ minLiquidityDiv }))}
+      {activityField(s.minActivity, (minActivity) => onChange({ minActivity }))}
+      <Num
+        label="Min crossings"
+        tip="How many times the hourly price must cross its own median during the window. A real flip goes back and forth; a single dip that recovered crosses once. Lower it (2-3) to see more candidates, raise it to demand steadier oscillation."
+        hint="Price must swing back and forth at least this often"
+        value={s.minCrossings}
+        onChange={(n) => onChange({ minCrossings: Math.max(1, Math.round(n)) })}
+      />
+    </Panel>
+  );
+}
+
+export function OverviewSettingsPanel({ s, onChange }: { s: OverviewSettings; onChange: (p: Partial<OverviewSettings>) => void }) {
+  return (
+    <Panel>
+      <Num
+        label="Min profit (div)"
+        tip="The Best opportunities list hides any loop or flip that would earn you less than this many divines from your own stack (after fees, capped at 10% of the market). Raise it to cut out small stuff; lower it to see everything."
+        hint="Hide opportunities that pay less than this"
+        value={s.minProfitDiv}
+        step={0.1}
+        onChange={(n) => onChange({ minProfitDiv: Math.max(0, n) })}
+      />
+    </Panel>
+  );
+}
+
+/** Shown above Arbitrage and Flips: thresholds only take effect when the user recalculates, because the full-market search is slow. */
+export function ApplyBar({ pending, busy, onApply }: { pending: boolean; busy: boolean; onApply: () => void }) {
+  if (!pending && !busy) return null;
+  return (
+    <div className={busy ? "banner-busy" : "banner-warn"}>
+      {busy ? (
+        <span>Recalculating every loop and flip in the market… this can take a few seconds and the app may be unresponsive until it finishes.</span>
+      ) : (
+        <>
+          <span>
+            <b>Settings changed but not applied.</b> The results below still use the previous settings. Recalculating searches the whole market and can take a few seconds.
+          </span>
+          <button onClick={onApply}>Recalculate</button>
+        </>
+      )}
+    </div>
+  );
+}

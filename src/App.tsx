@@ -1,18 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Update } from "@tauri-apps/plugin-updater";
 import { DataDirSetup } from "./components/DataDir";
 import { findUpdate, installAndRestart } from "./updater";
 import { api, type Status } from "./api";
-import { CycleList, Arbitrage } from "./components/Arbitrage";
-import { FlipList, Flips } from "./components/Flips";
+import { Arbitrage } from "./components/Arbitrage";
+import { Flips } from "./components/Flips";
+import { OverviewSettingsPanel } from "./components/Fields";
+import { AppUpdater } from "./components/AppUpdater";
 import { Portfolio } from "./components/Portfolio";
 import { Settings } from "./components/Settings";
 import { Source } from "./components/Source";
 import { Trends } from "./components/Trends";
-import { ago, num, pct, when } from "./format";
-import { BASES, nameOf, loadStoredNames } from "./names";
+import { ago, pct, when } from "./format";
+import { nameOf, loadStoredNames } from "./names";
 import { Money, MoneyLegend } from "./components/Money";
-import { parseSettings, type UiSettings, type WindowKey } from "./settings";
+import { parseSettings, type ArbSettings, type FlipSettings, type OverviewSettings, type SourceSettings, type UiSettings, type WindowKey } from "./settings";
 import { useMarket, type MarketView } from "./useMarket";
 
 const TABS = ["Overview", "Portfolio", "Source", "Arbitrage", "Flips", "Trends", "Settings"] as const;
@@ -70,9 +72,32 @@ export default function App() {
       return next;
     });
 
+  const patchTab = <K extends "source" | "arb" | "flip" | "overview">(key: K) => (patch: Partial<UiSettings[K]>) => update({ [key]: { ...s![key], ...patch } } as Partial<UiSettings>);
+
   const tracked = status?.leagues.filter((l) => l.tracked) ?? [];
   const league = tracked.find((l) => l.name === s?.league) ?? tracked[0];
-  const { view, error, loading } = useMarket(league, s ?? parseSettings(undefined), holdings);
+  // Arbitrage and flip thresholds drive a slow whole-market search, so they only apply when the user recalculates.
+  const [applied, setApplied] = useState<{ arb: ArbSettings; flip: FlipSettings } | null>(null);
+  const [recalculating, setRecalculating] = useState(false);
+  useEffect(() => {
+    if (s && !applied) setApplied({ arb: s.arb, flip: s.flip });
+  }, [s, applied]);
+  const effective = useMemo(() => {
+    const base = s ?? parseSettings(undefined);
+    return applied ? { ...base, arb: applied.arb, flip: applied.flip } : base;
+  }, [s, applied]);
+  const pendingArb = !!s && !!applied && JSON.stringify(s.arb) !== JSON.stringify(applied.arb);
+  const pendingFlip = !!s && !!applied && JSON.stringify(s.flip) !== JSON.stringify(applied.flip);
+  const applyThresholds = () => {
+    if (!s) return;
+    setRecalculating(true);
+    // Let the "recalculating" banner paint before the search blocks the UI.
+    setTimeout(() => {
+      setApplied({ arb: s.arb, flip: s.flip });
+      setTimeout(() => setRecalculating(false), 0);
+    }, 60);
+  };
+  const { view, error, loading } = useMarket(league, effective, holdings);
 
   // Raise in-app alerts for opportunities we haven't flagged yet this session.
   useEffect(() => {
@@ -84,11 +109,11 @@ export default function App() {
       fresh.push({ key, text, tab: t });
     };
     for (const c of view.cycles) {
-      if (!c.suspect && c.profit * 100 >= s.alertArbPct && c.bottleneck >= s.alertMinLiquidityDiv)
+      if (c.plan.mine && !c.suspect && c.profit * 100 >= s.alertArbPct && c.bottleneck >= s.alertMinLiquidityDiv)
         add(`arb:${c.path.join(">")}`, `Loop ${pct(c.profit)}: ${c.path.map((id) => nameOf(view.metaOf(id))).join(" → ")}`, "Arbitrage");
     }
     for (const f of view.flips) {
-      if (f.net * 100 >= s.alertFlipPct && f.liquidity >= s.alertMinLiquidityDiv)
+      if (f.plan.mine && f.net * 100 >= s.alertFlipPct && f.liquidity >= s.alertMinLiquidityDiv)
         add(`flip:${f.pair.a}-${f.pair.b}`, `Flip ${pct(f.net)}: ${nameOf(view.metaOf(f.pair.a))} / ${nameOf(view.metaOf(f.pair.b))}`, "Flips");
     }
     if (fresh.length) setAlerts((cur) => [...fresh.slice(0, 8), ...cur].slice(0, 20));
@@ -136,7 +161,7 @@ export default function App() {
             </button>
           ))}
         </div>
-        <MoneyLegend />
+        <MoneyLegend rates={view?.rates} />
         <span className="spacer" />
         <SyncPill status={status} onSync={() => api.syncNow()} />
       </header>
@@ -180,21 +205,24 @@ export default function App() {
         ) : !view ? (
           <p className="muted">{sync.phase === "idle" ? "No data for this league yet." : "Collecting data… results appear as soon as the first hours land."}</p>
         ) : tab === "Overview" ? (
-          <Overview v={view} go={setTab} />
+          <Overview v={view} go={setTab} settings={s.overview} onSettings={patchTab("overview") as (p: Partial<OverviewSettings>) => void} />
         ) : tab === "Arbitrage" ? (
-          <Arbitrage v={view} />
+          <Arbitrage v={view} settings={s.arb} onSettings={patchTab("arb") as (p: Partial<ArbSettings>) => void} pending={pendingArb} busy={recalculating} onApply={applyThresholds} />
         ) : tab === "Flips" ? (
-          <Flips v={view} />
+          <Flips v={view} settings={s.flip} onSettings={patchTab("flip") as (p: Partial<FlipSettings>) => void} pending={pendingFlip} busy={recalculating} onApply={applyThresholds} />
         ) : tab === "Trends" ? (
           <Trends v={view} league={league!.name} />
         ) : tab === "Source" ? (
-          <Source v={view} settings={s} holdings={holdings} />
+          <Source v={view} settings={s.source} onSettings={patchTab("source") as (p: Partial<SourceSettings>) => void} holdings={holdings} />
         ) : (
-          <Portfolio v={view} league={league!.name} settings={s} holdings={holdings} onHoldings={setHoldings} />
+          <Portfolio v={view} league={league!.name} settings={s.source} holdings={holdings} onHoldings={setHoldings} />
         )}
       </main>
 
-      <footer>This product isn't affiliated with or endorsed by Grinding Gear Games in any way. Data: pathofexile.com currency exchange API (hourly, ~1h behind).</footer>
+      <footer>
+        <span>This product isn't affiliated with or endorsed by Grinding Gear Games in any way. Data: pathofexile.com currency exchange API (hourly, ~1h behind).</span>
+        <AppUpdater />
+      </footer>
     </div>
   );
 }
@@ -212,49 +240,46 @@ function SyncPill({ status, onSync }: { status: Status; onSync: () => void }) {
   );
 }
 
-function Overview({ v, go }: { v: MarketView; go: (t: Tab) => void }) {
-  const price = (meta: string) => {
-    const id = v.idOf(meta);
-    return id === undefined ? undefined : v.values.get(id);
-  };
-  const ex = price(BASES.exalted);
-  const chaos = price(BASES.chaos);
+type Opportunity = { key: string; kind: "Loop" | "Flip"; tab: Tab; text: string; pct: number; gainDiv: number };
+
+function Overview({ v, go, settings, onSettings }: { v: MarketView; go: (t: Tab) => void; settings: OverviewSettings; onSettings: (p: Partial<OverviewSettings>) => void }) {
+  const name = (id: number) => nameOf(v.metaOf(id));
+  // Loops and flips side by side, ranked by what your own stack would earn.
+  const best = useMemo(() => {
+    const all: Opportunity[] = [
+      ...v.cycles
+        .filter((c) => c.plan.mine && !c.suspect)
+        .map((c) => ({ key: "l" + c.path.join(">"), kind: "Loop" as const, tab: "Arbitrage" as Tab, text: c.plan.path.map(name).join(" → "), pct: c.profit, gainDiv: c.plan.gainDiv })),
+      ...v.flips.filter((f) => f.plan.mine).map((f) => ({ key: `f${f.pair.a}-${f.pair.b}`, kind: "Flip" as const, tab: "Flips" as Tab, text: `${name(f.plan.side)} ⇄ ${name(f.plan.other)}`, pct: f.net, gainDiv: f.plan.gainDiv })),
+    ];
+    return all.filter((o) => o.gainDiv >= settings.minProfitDiv).sort((x, y) => y.gainDiv - x.gainDiv);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v, settings.minProfitDiv]);
   const liquid = [...v.liquidity].sort((a, b) => b[1] - a[1]).slice(0, 8);
   const movers = v.trends.slice(0, 8);
   return (
     <section className="overview">
-      <div className="cards">
-        <div className="card">
-          <small>1 Divine</small>
-          <b>{ex ? num(1 / ex) : "-"} ex</b>
-          <b>{chaos ? num(1 / chaos) : "-"} c</b>
-        </div>
-        <div className="card">
-          <small>Arbitrage loops</small>
-          <b>{v.cycles.filter((c) => !c.suspect).length}</b>
-          <span className="muted">best {v.cycles[0] ? pct(v.cycles[0].profit) : "-"}</span>
-        </div>
-        <div className="card">
-          <small>Flip candidates</small>
-          <b>{v.flips.length}</b>
-          <span className="muted">best {v.flips[0] ? pct(v.flips[0].net) : "-"}</span>
-        </div>
-        <div className="card">
-          <small>Window</small>
-          <b>{v.hours}h</b>
-          <span className="muted">{v.market.pairs.length} active pairs</span>
-        </div>
-      </div>
-      <div className="two">
-        <div>
-          <h3 onClick={() => go("Arbitrage")}>Loops through your holdings ›</h3>
-          <CycleList v={v} cycles={v.cycles.slice(0, 5)} />
-        </div>
-        <div>
-          <h3 onClick={() => go("Flips")}>Flips on your holdings ›</h3>
-          <FlipList v={v} flips={v.flips.slice(0, 5)} />
-        </div>
-      </div>
+      <OverviewSettingsPanel s={settings} onChange={onSettings} />
+      <h3>Best opportunities</h3>
+      {best.length === 0 ? (
+        <p className="muted">{v.held.size ? "Nothing you hold clears the minimum profit in this window." : "Add holdings on the Portfolio tab to see loops and flips."}</p>
+      ) : (
+        <table>
+          <tbody>
+            {best.slice(0, 5).map((o) => (
+              <tr key={o.key} className="clickable" onClick={() => go(o.tab)} title={`Open ${o.tab}`}>
+                <td className="muted">{o.kind}</td>
+                <td>{o.text}</td>
+                <td className="r good">{pct(o.pct)}</td>
+                <td className="r">
+                  <Money v={v} div={o.gainDiv} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {best.length > 5 && <p className="muted small">+{best.length - 5} more on the Arbitrage and Flips tabs.</p>}
       <div className="two">
         <div>
           <h3>Most traded</h3>

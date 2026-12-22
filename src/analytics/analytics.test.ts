@@ -72,7 +72,7 @@ describe("arbitrage", () => {
 describe("flips", () => {
   it("ranks by net hourly swing times liquidity and drops fee-negative pairs", () => {
     const ps = [pair(D, E, 400, 1000, 0.025), pair(D, C, 25, 1000, 0.001)];
-    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0.5, minLiquidity: 0, minHours: 1, limit: 10 });
+    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0.5, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
     expect(flips).toHaveLength(1);
     expect(flips[0].pair.b).toBe(E);
     expect(flips[0].net).toBeCloseTo(Math.exp(0.05) * 0.995 ** 2 - 1, 6);
@@ -84,7 +84,7 @@ describe("flips need real oscillation", () => {
     const blip = { ...pair(D, E, 400, 1000, 0.05), crossings: 1 };
     const real = pair(D, C, 25, 1000, 0.05);
     const ps = [blip, real];
-    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0, minLiquidity: 0, minHours: 1, limit: 10 });
+    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
     expect(flips.map((f) => f.pair.b)).toEqual([C]);
   });
 });
@@ -133,6 +133,16 @@ describe("sourcing", () => {
     expect(plan.steps.reduce((s, x) => s + x.units, 0)).toBeCloseTo(30);
   });
 
+  it("only plans whole units and whole-unit spends, so the result is exactly the requested amount", () => {
+    const plan = planSourcing(market, values, T, 3, new Map([[C, 5], [E, 1000]]), o);
+    expect(plan.covered).toBe(3);
+    for (const s of plan.steps) {
+      expect(Number.isInteger(s.units)).toBe(true);
+      expect(Number.isInteger(s.spend)).toBe(true);
+    }
+    expect(plan.steps.reduce((n, s) => n + s.units, 0)).toBe(3);
+  });
+
   it("reports what holdings can't cover and still quotes unheld currencies", () => {
     const plan = planSourcing(market, values, T, 100, new Map([[C, 4]]), o);
     expect(plan.short).toBeCloseTo(98);
@@ -150,8 +160,10 @@ describe("reach", () => {
     expect(plan.path[0]).toBe(C);
     expect(plan.path[plan.path.length - 1]).toBe(C);
     expect(plan.spend).toBe(10);
-    expect(plan.end).toBeCloseTo(12.5);
-    expect(plan.gainDiv).toBeCloseTo(2.5 / 25);
+    // Every hop rounds down to whole units, so the exact 12.5 comes out as 12.
+    expect(Number.isInteger(plan.end)).toBe(true);
+    expect(plan.end).toBe(12);
+    expect(plan.gainDiv).toBeCloseTo(2 / 25);
   });
 
   it("rejects a loop you can't afford one unit of the next step for", () => {
@@ -163,7 +175,7 @@ describe("reach", () => {
   it("only offers a flip your stack can actually make", () => {
     const ps = [pair(D, E, 400, 1000, 0.025)];
     const v2 = valueAll(buildMarket(ps), D);
-    const [f] = findFlips(ps, v2, 10, { feePct: 0, minLiquidity: 0, minHours: 1, limit: 10 });
+    const [f] = findFlips(ps, v2, 10, { feePct: 0, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
     expect(planFlip(f, new Map([[E, 100]]), v2)).toBeNull(); // 100 ex can't buy 1 div
     const p = planFlip(f, new Map([[E, 800]]), v2)!;
     expect(p.side).toBe(E);

@@ -7,6 +7,7 @@ import { BASES, nameOf } from "../names";
 import { valueSeries, type Point } from "../series";
 import { Money } from "./Money";
 import type { MarketView } from "../useMarket";
+import { useTypeToSearch } from "./table";
 
 const LINES = [
   { key: "div", label: "Divine", color: "#6fcf8a" },
@@ -73,7 +74,7 @@ export function Trends({ v, league }: { v: MarketView; league: string }) {
   const [selected, setSelected] = useState<ItemId | null>(null);
   const [points, setPoints] = useState<Point[] | null>(null);
   const [bases, setBases] = useState<BaseSeries>({});
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter, filterRef] = useTypeToSearch();
   const divine = v.idOf(BASES.divine)!;
   const bridges = [v.idOf(BASES.exalted), v.idOf(BASES.chaos)].filter((x): x is ItemId => x !== undefined);
 
@@ -106,7 +107,20 @@ export function Trends({ v, league }: { v: MarketView; league: string }) {
   return (
     <section className="split">
       <div className="list">
-        <input placeholder="Filter items…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <div className="list-head">
+          <input
+            ref={filterRef}
+            placeholder="Filter items… (type anywhere, Esc clears)"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setFilter("");
+                e.currentTarget.blur();
+              }
+            }}
+          />
+        </div>
         <table>
           <thead>
             <tr>
