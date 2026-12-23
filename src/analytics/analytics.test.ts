@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { findCycles } from "./arbitrage";
 import { findFlips } from "./flips";
+import { minimumPurchase, minimumRoundTrip, wholePurchase } from "./orders";
 import { buildMarket, withoutOutliers, type Pair } from "./market";
-import { bestRoute, valueHoldings } from "./portfolio";
-import { planFlip, planLoop } from "./reach";
+import { bestConversion, bestRoute, valueHoldings } from "./portfolio";
+import { marketFlip, planFlip, planLoop } from "./reach";
 import { planSourcing } from "./sourcing";
 import { rankTrends, seriesStats } from "./trends";
 import { valueAll } from "./valuation";
@@ -89,12 +90,38 @@ describe("flips need real oscillation", () => {
   });
 });
 
+describe("whole orders", () => {
+  it("matches an exhaustive check of small orders across different rates and directions", () => {
+    for (const rates of [[0.157], [0.157, 6.7], [2.4, 0.45], [0.12, 40, 0.23], [13, 0.012, 6.6]]) {
+      const rate = rates.reduce((a, b) => a * b, 1);
+      const candidates = Array.from({ length: 250 }, (_, i) => {
+        const spend = i + 1;
+        const end = rates.reduce((n, r) => Math.floor(n * r + 1e-9), spend);
+        return { spend, end };
+      }).filter(({ spend, end }) => end >= spend * rate * 0.99 - 1e-9);
+      expect(minimumPurchase(rates)?.spend).toBe(candidates[0]?.spend);
+      expect(minimumRoundTrip(rates, 250, 1)?.spend).toBe(candidates.find((c) => c.end > c.spend)?.spend);
+      for (const held of [5, 32, 79, 250]) {
+        const valid = candidates.filter((c) => c.spend <= held);
+        expect(wholePurchase(rates, held)?.units).toBe(valid[valid.length - 1]?.end);
+      }
+    }
+  });
+});
+
 describe("portfolio", () => {
   it("finds a better multi-hop route than the direct pair", () => {
     // Direct Thing->Chaos gives 2; via Exalted gives 40/16 = 2.5
     const r = bestRoute(market, values, T, C, { maxHops: 3, feePct: 0, minLiquidity: 0 })!;
     expect(r.path).toEqual([T, E, C]);
     expect(r.rate).toBeCloseTo(2.5);
+  });
+
+  it("uses direct when a nominally better route loses its advantage to rounding", () => {
+    const opts = { maxHops: 3, feePct: 0, minLiquidity: 0 };
+    expect(bestConversion(market, values, T, C, opts, 1)?.amounts).toEqual([1, 2]);
+    expect(bestConversion(market, values, T, C, opts, 2)?.amounts).toEqual([2, 80, 5]);
+    expect(bestConversion(market, values, E, D, opts, 5)).toBeNull();
   });
 
   it("values holdings and skips unknown items", () => {
@@ -120,6 +147,18 @@ describe("trends", () => {
 
 describe("sourcing", () => {
   const o = { maxHops: 3, feePct: 0, minLiquidity: 0, alsoQuote: [D] };
+
+  it("rejects fractional intermediate purchases and quotes only efficient batches", () => {
+    const m = buildMarket([pair(C, E, 0.157), pair(E, T, 2)]);
+    const prices = new Map([[C, 1], [E, 6], [T, 3]]);
+    const source = (want: number, held: number) => planSourcing(m, prices, T, want, new Map([[C, held]]), o);
+    expect(source(1, 5).steps).toHaveLength(0);
+    expect(source(1, 5).minimum?.amounts).toEqual([32, 5, 10]);
+    expect(source(2, 7).options).toHaveLength(0);
+    expect(source(10, 32).steps[0].amounts).toEqual([32, 5, 10]);
+    expect(source(11, 32).short).toBe(1);
+    expect(source(10, 32).options[0].premium).toBeCloseTo(32 / 30 - 1);
+  });
 
   it("ranks sources by divine cost and spends the cheapest first", () => {
     // Thing costs 2 chaos direct (0.08 div) or 40 ex (0.1 div): chaos goes first.
@@ -159,11 +198,18 @@ describe("reach", () => {
     expect(plan.start).toBe(C);
     expect(plan.path[0]).toBe(C);
     expect(plan.path[plan.path.length - 1]).toBe(C);
-    expect(plan.spend).toBe(10);
-    // Every hop rounds down to whole units, so the exact 12.5 comes out as 12.
-    expect(Number.isInteger(plan.end)).toBe(true);
-    expect(plan.end).toBe(12);
+    expect(plan.amounts).toEqual([4, 2, 80, 5]);
+    expect(plan.orders).toBe(2);
+    expect(plan.net).toBeCloseTo(0.25);
+    expect(plan.worst).toBeLessThanOrEqual(0);
     expect(plan.gainDiv).toBeCloseTo(2 / 25);
+  });
+
+  it("rejects loops without a profitable whole batch even for market estimates", () => {
+    const c = loop();
+    expect(planLoop({ ...c, bottleneck: 0.01 }, null, values, 0)).toBeNull();
+    expect(planLoop(c, new Map([[C, 3]]), values, 0)).toBeNull();
+    expect(planLoop(c, new Map([[C, 4]]), values, 0.5)).toBeNull();
   });
 
   it("rejects a loop you can't afford one unit of the next step for", () => {
@@ -179,6 +225,30 @@ describe("reach", () => {
     expect(planFlip(f, new Map([[E, 100]]), v2)).toBeNull(); // 100 ex can't buy 1 div
     const p = planFlip(f, new Map([[E, 800]]), v2)!;
     expect(p.side).toBe(E);
-    expect(p.buys).toBeCloseTo(2);
+    expect(p).toMatchObject({ spend: 391, buys: 1, end: 410, orders: 2 });
+    expect(p.gainDiv).toBeCloseTo(38 / 400);
+  });
+
+  it("rejects profitable orders that lose more than 1% of the return to rounding", () => {
+    const prices = new Map([[C, 1], [T, 0.5]]);
+    const [f] = findFlips([pair(C, T, 2 / Math.sqrt(1.14), 1000, Math.log(1.14) / 2)], prices, 10, {
+      feePct: 0, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10,
+    });
+    // 8 -> 16 -> 9 leaves too much of the expected 9.12 on the table.
+    expect(planFlip(f, new Map([[C, 8]]), prices)).toBeNull();
+    expect(planFlip(f, new Map([[C, 15]]), prices)).toMatchObject({ spend: 15, buys: 30, end: 17 });
+  });
+
+  it("vets whole Chance and Annulment orders at both fee-adjusted limits", () => {
+    const mid = 0.157 / 1.02;
+    const prices = new Map([[C, 1], [T, 1 / mid]]);
+    const [f] = findFlips([pair(C, T, mid, 10000, Math.log(1.02 / 0.995))], prices, 10, {
+      feePct: 0.5, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10,
+    });
+    expect(planFlip(f, new Map([[C, 5]]), prices)).toBeNull();
+    expect(planFlip(f, new Map([[C, 31]]), prices)).toBeNull();
+    expect(planFlip(f, new Map([[C, 32]]), prices)).toMatchObject({ spend: 32, buys: 5, end: 33, orders: 1 });
+    expect(marketFlip(f, prices)).toMatchObject({ spend: 32, buys: 5, end: 33, orders: 31, mine: false });
+    expect(marketFlip({ ...f, liquidity: 50 }, prices)).toBeNull();
   });
 });

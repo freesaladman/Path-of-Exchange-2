@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import type { ItemId } from "../analytics/market";
 import { planSourcing } from "../analytics/sourcing";
-import { num, pct } from "../format";
+import { MAX_ROUNDING_LOSS } from "../analytics/orders";
+import { num, orderText, pct } from "../format";
 import { Money } from "./Money";
 import { BASES, nameOf } from "../names";
 import type { SourceSettings } from "../settings";
@@ -29,7 +30,7 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
   );
   const byName = useMemo(() => new Map(tradeable.map((t) => [t.name.toLowerCase(), t.id])), [tradeable]);
   const target = byName.get(pick.trim().toLowerCase());
-  const qty = Math.max(0, Number(want) || 0);
+  const qty = Number.isSafeInteger(Number(want)) && Number(want) > 0 ? Number(want) : 0;
 
   const plan = useMemo(() => {
     if (target === undefined || !qty) return null;
@@ -56,18 +57,19 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
   const perHour = target !== undefined ? (v.market.out.get(target) ?? []).reduce((s, e) => s + e.volFrom, 0) / v.hours : 0;
   // Only quote currencies you hold enough of to pay the full whole-unit price yourself.
   const quotable = plan?.options.filter((o) => o.held >= o.spendForWant) ?? [];
-  const cheapestUnheld = plan?.options.find((o) => o.held === 0);
+
 
   return (
     <section>
       <SourceSettingsPanel s={settings} onChange={onSettings} />
       <p className="muted">
         Pick something sold on the currency exchange and how many you want. This finds the cheapest way to buy it with what you hold, including
-        multi-step routes, after the per-hop fee. Only exchange items work (currency, omens, essences, uncut gems, soul cores…), not uniques or rares.
+        multi-step routes, after fees. Orders that lose more than {MAX_ROUNDING_LOSS * 100}% to whole-unit rounding are skipped. Only exchange items work (currency, omens, essences, uncut gems, soul cores…), not uniques or rares.
       </p>
       <div className="row">
         <input list="tradeable-items" placeholder="Item you want (e.g. Omen of Light)" value={pick} onChange={(e) => setPick(e.target.value)} />
         <input type="number" min={1} value={want} onChange={(e) => setWant(e.target.value)} title="How many you want" />
+        {!qty && <span className="warn">Enter a positive whole quantity.</span>}
         <datalist id="tradeable-items">
           {tradeable.map((t) => (
             <option key={t.id} value={t.name} />
@@ -90,8 +92,8 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
               <small>Your best plan</small>
               <b>{plan.covered ? show(plan.costDiv) : "-"}</b>
               <span className="muted">
-                for {num(plan.covered)} of {num(qty)}
-                {plan.covered > 0 && targetValue > 0 && ` · ${pct(plan.costDiv / (targetValue * plan.covered) - 1)} vs market`}
+                for {plan.covered.toLocaleString()} of {qty.toLocaleString()}
+                {plan.covered > 0 && targetValue > 0 && ` \u00b7 ${pct(plan.costDiv / (targetValue * plan.covered) - 1)} vs market`}
               </span>
             </div>
             <div className="card">
@@ -105,21 +107,14 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
 
           {plan.short > 0 && (
             <div className="banner-bad">
-              <b>{plan.covered > 0 ? "You can't afford all of this." : "You can't afford this with what you hold."}</b> Your holdings cover {num(plan.covered)} of{" "}
-              {num(qty)}, so you're short {num(plan.short)}
-              {cheapestUnheld && (
-                <>
-                  {" "}
-                  (about {show(plan.short * cheapestUnheld.costDiv)} more, cheapest via {name(cheapestUnheld.from)})
-                </>
-              )}
-              .
+              <b>Short by {plan.short.toLocaleString()}.</b> Your holdings cover {plan.covered.toLocaleString()} of {qty.toLocaleString()} within the rounding limit.
+              {plan.minimum && <div>Minimum order on this route &middot; {orderText(plan.minimum.route.path, plan.minimum.amounts, name)}</div>}
             </div>
           )}
 
           <h3>Plan</h3>
           {plan.steps.length === 0 ? (
-            <p className="muted">Nothing you hold can buy this. Add holdings on the Portfolio tab, or see the quotes below.</p>
+            <p className="muted">No whole order fits your holdings and the rounding limit.</p>
           ) : (
             <table>
               <thead>
@@ -134,10 +129,10 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
                 {plan.steps.map((s) => (
                   <tr key={s.option.from}>
                     <td>
-                      {num(s.spend)} {name(s.option.from)}
+                      {s.spend.toLocaleString()} {name(s.option.from)}
                     </td>
-                    <td className="small">{s.option.route.path.map(name).join(" → ")}</td>
-                    <td className="r">{num(s.units)}</td>
+                    <td className="small">{orderText(s.option.route.path, s.amounts, name)}</td>
+                    <td className="r">{s.units.toLocaleString()}</td>
                     <td className="r">{show(s.costDiv)}</td>
                   </tr>
                 ))}
@@ -154,7 +149,7 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
               <tr>
                 <th>Pay with</th>
                 <th>Route</th>
-                <th className="r" title="Whole units of the paying currency that buy exactly the amount you asked for">Cost for {num(qty)}</th>
+                <th className="r" title="Whole units of the paying currency that buy exactly the amount you asked for">Cost for {qty.toLocaleString()}</th>
                 <th className="r">Cost (value)</th>
                 <th className="r" title="How much more than the item's market value you pay this way">vs market</th>
                 <th className="r">You hold</th>
@@ -166,20 +161,20 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
                 <tr key={o.from}>
                   <td>{name(o.from)}</td>
                   <td className="small">{o.route.path.map(name).join(" → ")}</td>
-                  <td className="r">{num(o.spendForWant)}</td>
+                  <td className="r">{o.spendForWant.toLocaleString()}</td>
                   <td className="r">
                     <Money v={v} div={o.costDivForWant} />
                   </td>
                   <td className={`r ${o.premium <= 0.02 ? "good" : o.premium > 0.15 ? "bad" : ""}`}>{pct(o.premium)}</td>
-                  <td className="r muted">{o.held ? num(o.held) : "-"}</td>
-                  <td className="r">{o.held ? num(o.affordable) : "-"}</td>
+                  <td className="r muted">{o.held ? o.held.toLocaleString() : "-"}</td>
+                  <td className="r">{o.held ? o.affordable.toLocaleString() : "-"}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           )}
           <p className="muted small">
-            Costs use the window's mean prices; check the live rate in game before placing orders. Routes skip markets thinner than your min volume setting.
+            Costs use the window's median prices; check the live rate in game before placing orders. Routes skip markets thinner than your min volume setting.
           </p>
         </>
       )}

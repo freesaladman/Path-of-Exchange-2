@@ -1,10 +1,10 @@
 import type { ItemId, Market } from "./market";
-import { bestRoute, type Route } from "./portfolio";
+import { purchaseRoute, routeMinimum, routesTo, type Route } from "./portfolio";
 
 export interface SourceOption {
   from: ItemId;
   route: Route;
-  /** Units of `from` spent per target unit (before rounding up to whole units). */
+  /** Units of `from` spent per target unit including rounding. */
   costPerUnit: number;
   /** Divines spent per target unit (at market value of `from`). */
   costDiv: number;
@@ -21,6 +21,7 @@ export interface SourceOption {
 
 export interface PlanStep {
   option: SourceOption;
+  amounts: number[];
   /** Target units bought this way. */
   units: number;
   /** Whole units of `from` spent: enough for exactly `units`, never a fraction. */
@@ -31,6 +32,7 @@ export interface PlanStep {
 
 export interface SourcingPlan {
   options: SourceOption[];
+  minimum: { route: Route; amounts: number[] } | null;
   steps: PlanStep[];
   /** Target units the plan gets from your holdings. */
   covered: number;
@@ -58,48 +60,73 @@ export function planSourcing(
   const candidates = new Set<ItemId>([...holdings.keys(), ...o.alsoQuote]);
   candidates.delete(target);
 
-  const options: SourceOption[] = [];
-  for (const from of candidates) {
-    const route = bestRoute(market, values, from, target, o);
-    if (!route || !(route.rate > 0)) continue;
-    const costPerUnit = 1 / route.rate;
-    const costDiv = costPerUnit * (values.get(from) ?? 0);
-    const held = holdings.get(from) ?? 0;
-    const fromValue = values.get(from) ?? 0;
-    const spendFor = (units: number) => Math.ceil(units * costPerUnit - 1e-9);
-    // Whole target units you can buy while the whole-unit spend stays within what you hold.
-    let affordable = Math.floor(held * route.rate + 1e-9);
-    while (affordable > 0 && spendFor(affordable) > held) affordable--;
-    options.push({
-      from,
-      route,
-      costPerUnit,
-      costDiv,
-      premium: targetValue ? costDiv / targetValue - 1 : 0,
-      affordable,
-      held,
-      spendForWant: spendFor(want),
-      costDivForWant: spendFor(want) * fromValue,
-    });
-  }
-  options.sort((a, b) => a.costDiv - b.costDiv);
+  const sources = [...candidates].flatMap((from) => {
+    const value = values.get(from);
+    if (!value) return [];
+    return [{ from, value, held: holdings.get(from) ?? 0, routes: routesTo(market, values, from, target, o) }];
+  });
 
-  // Whole target units only, cheapest source first: each takes as many whole units as it can afford, the next covers the rest.
+  // Quotes require the exact request. A funded step can cover part of it.
+  function quote(source: typeof sources[number], count: number, exact: boolean): PlanStep | null {
+    const { from, value, held, routes } = source;
+    let best: PlanStep | null = null;
+    for (const route of routes) {
+      const order = purchaseRoute(route, o.feePct, exact ? Infinity : held, count);
+      if (!order || (exact && order.units !== count)) continue;
+      const { units, spend, amounts } = order;
+      const costPerUnit = spend / units;
+      const costDiv = costPerUnit * value;
+      if (best && (costDiv > best.option.costDiv || (costDiv === best.option.costDiv && units <= best.units))) continue;
+      const option: SourceOption = {
+        from, route, costPerUnit, costDiv, held,
+        premium: targetValue ? costDiv / targetValue - 1 : 0,
+        affordable: purchaseRoute(route, o.feePct, held)?.units ?? 0,
+        spendForWant: spend, costDivForWant: spend * value,
+      };
+      best = { option, units, amounts, spend, costDiv: spend * value };
+    }
+    return best;
+  }
+
+  const options = sources.flatMap((source) => {
+    const full = quote(source, want, true);
+    return full ? [full.option] : [];
+  }).sort((a, b) => a.costDiv - b.costDiv);
+
   const steps: PlanStep[] = [];
-  const used = new Set<ItemId>();
   let remaining = want;
   let costDiv = 0;
+  let available = sources.filter((s) => s.held > 0);
   while (remaining > 0) {
-    const open = options.filter((o) => !used.has(o.from) && o.affordable > 0);
-    const option = open[0];
-    if (!option) break;
-    used.add(option.from);
-    const units = Math.min(remaining, option.affordable);
-    const spend = Math.ceil(units * option.costPerUnit - 1e-9);
-    const cost = spend * (values.get(option.from) ?? 0);
-    steps.push({ option, units, spend, costDiv: cost });
-    costDiv += cost;
-    remaining -= units;
+    const choices = available.flatMap((source) => {
+      const step = quote(source, remaining, false);
+      return step ? [step] : [];
+    });
+    const next = choices.sort((a, b) => a.option.costDiv - b.option.costDiv)[0];
+    if (!next) break;
+    steps.push(next);
+    costDiv += next.costDiv;
+    remaining -= next.units;
+    available = available.filter((s) => s.from !== next.option.from);
   }
-  return { options, steps, covered: want - remaining, costDiv, short: remaining };
+  // A partial first purchase can leave a remainder too small for the next source.
+  const full = options.find((option) => option.held >= option.spendForWant);
+  if (full && (remaining || full.costDivForWant < costDiv - 1e-12)) {
+    const order = purchaseRoute(full.route, o.feePct, full.held, want)!;
+    steps.splice(0, steps.length, { option: full, units: want, amounts: order.amounts, spend: order.spend, costDiv: full.costDivForWant });
+    remaining = 0;
+    costDiv = full.costDivForWant;
+  }
+  let minimum: SourcingPlan["minimum"] = null;
+  if (!steps.length) {
+    for (const source of available) {
+      const route = source.routes[0];
+      if (!route) continue;
+      const order = routeMinimum(route, o.feePct);
+      if (order && (!minimum || order.end < minimum.amounts[minimum.amounts.length - 1])) {
+        minimum = { route, amounts: order.amounts };
+      }
+    }
+  }
+  return { options, minimum, steps, covered: want - remaining, costDiv, short: remaining };
 }
