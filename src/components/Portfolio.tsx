@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ItemId } from "../analytics/market";
-import { bestRoute, convertWhole, valueHoldings } from "../analytics/portfolio";
+import { MAX_ROUNDING_LOSS } from "../analytics/orders";
+import { bestConversion, bestRoute, routeMinimum, valueHoldings } from "../analytics/portfolio";
 import { api } from "../api";
-import { num, pct } from "../format";
+import { orderText, pct } from "../format";
 import { lookupNames, parseItemText } from "../itemText";
 import { allItems, BASES, metasByName, nameOf, type BaseKey } from "../names";
 import { valueSeries, type Point } from "../series";
@@ -134,10 +135,14 @@ export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) 
       valued.rows.map((r) => {
         const ok = r.item !== undefined && targetId !== undefined;
         const opts = { feePct: settings.feePct, minLiquidity: settings.minLiquidityDiv };
-        const route = ok ? bestRoute(v.market, v.values, r.item!, targetId!, { ...opts, maxHops: settings.maxHops }) : null;
-        const direct = ok ? bestRoute(v.market, v.values, r.item!, targetId!, { ...opts, maxHops: 1, minLiquidity: 0 }) : null;
-        const gain = route && direct && route.edges.length > 1 ? route.rate / direct.rate - 1 : 0;
-        return { r, route, gain };
+        const route = ok ? bestConversion(v.market, v.values, r.item!, targetId!, { ...opts, maxHops: settings.maxHops }, r.qty) : null;
+        const direct = ok ? bestConversion(v.market, v.values, r.item!, targetId!, { ...opts, maxHops: 1, minLiquidity: 0 }, route?.spend ?? r.qty) : null;
+        const gain = route && direct && route.route.edges.length > 1 && direct.spend === route.spend ? route.units / direct.units - 1 : 0;
+        const path = route?.route ?? (ok ? bestRoute(v.market, v.values, r.item!, targetId!, { ...opts, maxHops: settings.maxHops }) : null);
+        const minimum = path?.edges.length ? routeMinimum(path, opts.feePct) : null;
+        const minText = minimum && path && minimum.spend !== route?.spend
+          ? orderText(path.path, minimum.amounts, (id) => nameOf(v.metaOf(id))) : null;
+        return { r, route, gain, minText };
       }),
     // valued is rebuilt each render; holdings + view identify it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,7 +193,7 @@ export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) 
     <section>
       <p className="muted">
         PoE2 has no stash API, so enter what you hold. Values use the current window's prices. "Best route" is the most {nameOf(BASES[target])} you'd get
-        per unit within {settings.maxHops} hops after fees, compared to the direct pair.
+        within {settings.maxHops} hops after fees. Orders leave any excess in your stash and skip routes that lose more than {MAX_ROUNDING_LOSS * 100}% to rounding.
       </p>
       <p className="paste-hint">
         <b>Quick add:</b> hover an item in game, press Ctrl+C, then Ctrl+V anywhere here. A stack replaces that item's quantity; a single
@@ -255,7 +260,7 @@ export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) 
           </tr>
         </thead>
         <tbody>
-          {shown.map(({ r, route, gain }) => (
+          {shown.map(({ r, route, gain, minText }) => (
             <tr key={r.meta}>
               <td>{nameOf(r.meta)}</td>
               <td className="r">
@@ -267,15 +272,16 @@ export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) 
               </td>
               <td className="small">
                 {!route ? (
-                  <span className="muted">-</span>
-                ) : route.edges.length === 0 ? (
+                  <span className="muted">{minText ? "Stack too small" : "-"}</span>
+                ) : route.route.edges.length === 0 ? (
                   <span className="muted">already there</span>
                 ) : (
                   <>
-                    {route.path.map((id) => nameOf(v.metaOf(id))).join(" → ")}: {num(convertWhole(route.edges, r.qty, settings.feePct))} total
+                    {orderText(route.route.path, route.amounts, (id) => nameOf(v.metaOf(id)))}
                     {gain > 0 && <span className="good"> ({pct(gain)} vs direct)</span>}
                   </>
                 )}
+                {minText && <div className="small muted">Minimum &middot; {minText}</div>}
               </td>
               <td>
                 <button className="link" onClick={() => save(r.meta, 0)}>

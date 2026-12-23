@@ -33,3 +33,8 @@ export function ago(ts: number): string {
   if (mins < 48 * 60) return `${Math.round(mins / 60)}h ago`;
   return `${Math.round(mins / 1440)}d ago`;
 }
+
+/** Order amounts must stay exact even when the stack is large. */
+export function orderText(path: number[], amounts: number[], name: (id: number) => string): string {
+  return path.map((id, i) => `${amounts[i].toLocaleString()} ${name(id)}`).join(" \u2192 ");
+}

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { findCycles, type Cycle } from "./analytics/arbitrage";
 import { findFlips, type Flip } from "./analytics/flips";
-import { marketFlip, marketLoop, planFlip, planLoop, type FlipPlan, type LoopPlan } from "./analytics/reach";
+import { marketFlip, planFlip, planLoop, type FlipPlan, type LoopPlan } from "./analytics/reach";
 import { buildMarket, toPair, withoutOutliers, type ItemId, type Market } from "./analytics/market";
 import { rankTrends, type Trend } from "./analytics/trends";
 import { itemLiquidity, valueAll } from "./analytics/valuation";
@@ -169,9 +169,17 @@ function withHoldings(core: Core, holdings: Record<string, number>): MarketView 
     liquidity,
     rates: core.rates,
     cycles: core.cycles
-      .map((c) => ({ ...c, plan: planLoop(c, heldQty, values, core.feePct) ?? marketLoop(c, values) }))
+      .flatMap((c) => {
+        const plan = planLoop(c, heldQty, values, core.feePct) ?? planLoop(c, null, values, core.feePct);
+        return plan ? [{ ...c, plan }] : [];
+      })
       .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv),
-    flips: core.flips.map((f) => ({ ...f, plan: planFlip(f, heldQty, values) ?? marketFlip(f, values) })).sort((a, b) => b.plan.gainDiv - a.plan.gainDiv),
+    flips: core.flips
+      .flatMap((f) => {
+        const plan = planFlip(f, heldQty, values) ?? marketFlip(f, values);
+        return plan ? [{ ...f, plan }] : [];
+      })
+      .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv),
     trends: rankTrends(core.startValues, onlyHeld(core.endValues), liquidity, 0),
   };
 }

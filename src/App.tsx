@@ -11,7 +11,7 @@ import { Portfolio } from "./components/Portfolio";
 import { Settings } from "./components/Settings";
 import { Source } from "./components/Source";
 import { Trends } from "./components/Trends";
-import { ago, pct, when } from "./format";
+import { ago, orderText, pct, when } from "./format";
 import { nameOf, loadStoredNames } from "./names";
 import { Money, MoneyLegend } from "./components/Money";
 import { parseSettings, type ArbSettings, type FlipSettings, type OverviewSettings, type SourceSettings, type UiSettings, type WindowKey } from "./settings";
@@ -109,12 +109,12 @@ export default function App() {
       fresh.push({ key, text, tab: t });
     };
     for (const c of view.cycles) {
-      if (c.plan.mine && !c.suspect && c.profit * 100 >= s.alertArbPct && c.bottleneck >= s.alertMinLiquidityDiv)
-        add(`arb:${c.path.join(">")}`, `Loop ${pct(c.profit)}: ${c.path.map((id) => nameOf(view.metaOf(id))).join(" → ")}`, "Arbitrage");
+      if (c.plan.mine && !c.suspect && c.plan.net * 100 >= s.alertArbPct && c.bottleneck >= s.alertMinLiquidityDiv)
+        add(`arb:${c.path.join(">")}`, `Loop ${pct(c.plan.net)}: ${c.plan.path.map((id) => nameOf(view.metaOf(id))).join(" → ")}`, "Arbitrage");
     }
     for (const f of view.flips) {
-      if (f.plan.mine && f.net * 100 >= s.alertFlipPct && f.liquidity >= s.alertMinLiquidityDiv)
-        add(`flip:${f.pair.a}-${f.pair.b}`, `Flip ${pct(f.net)}: ${nameOf(view.metaOf(f.pair.a))} / ${nameOf(view.metaOf(f.pair.b))}`, "Flips");
+      if (f.plan.mine && f.plan.net * 100 >= s.alertFlipPct && f.liquidity >= s.alertMinLiquidityDiv)
+        add(`flip:${f.pair.a}-${f.pair.b}`, `Flip ${pct(f.plan.net)}: ${nameOf(view.metaOf(f.pair.a))} / ${nameOf(view.metaOf(f.pair.b))}`, "Flips");
     }
     if (fresh.length) setAlerts((cur) => [...fresh.slice(0, 8), ...cur].slice(0, 20));
   }, [view, s]);
@@ -240,7 +240,7 @@ function SyncPill({ status, onSync }: { status: Status; onSync: () => void }) {
   );
 }
 
-type Opportunity = { key: string; kind: "Loop" | "Flip"; tab: Tab; text: string; pct: number; gainDiv: number };
+type Opportunity = { key: string; kind: "Loop" | "Flip"; tab: Tab; text: string; orders: number; pct: number; gainDiv: number };
 
 function Overview({ v, go, settings, onSettings }: { v: MarketView; go: (t: Tab) => void; settings: OverviewSettings; onSettings: (p: Partial<OverviewSettings>) => void }) {
   const name = (id: number) => nameOf(v.metaOf(id));
@@ -249,8 +249,8 @@ function Overview({ v, go, settings, onSettings }: { v: MarketView; go: (t: Tab)
     const all: Opportunity[] = [
       ...v.cycles
         .filter((c) => c.plan.mine && !c.suspect)
-        .map((c) => ({ key: "l" + c.path.join(">"), kind: "Loop" as const, tab: "Arbitrage" as Tab, text: c.plan.path.map(name).join(" → "), pct: c.profit, gainDiv: c.plan.gainDiv })),
-      ...v.flips.filter((f) => f.plan.mine).map((f) => ({ key: `f${f.pair.a}-${f.pair.b}`, kind: "Flip" as const, tab: "Flips" as Tab, text: `${name(f.plan.side)} ⇄ ${name(f.plan.other)}`, pct: f.net, gainDiv: f.plan.gainDiv })),
+        .map((c) => ({ key: "l" + c.path.join(">"), kind: "Loop" as const, tab: "Arbitrage" as Tab, text: orderText(c.plan.path, c.plan.amounts, name), orders: c.plan.orders, pct: c.plan.net, gainDiv: c.plan.gainDiv })),
+      ...v.flips.filter((f) => f.plan.mine).map((f) => ({ key: `f${f.pair.a}-${f.pair.b}`, kind: "Flip" as const, tab: "Flips" as Tab, text: orderText([f.plan.side, f.plan.other, f.plan.side], [f.plan.spend, f.plan.buys, f.plan.end], name), orders: f.plan.orders, pct: f.plan.net, gainDiv: f.plan.gainDiv })),
     ];
     return all.filter((o) => o.gainDiv >= settings.minProfitDiv).sort((x, y) => y.gainDiv - x.gainDiv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -269,7 +269,7 @@ function Overview({ v, go, settings, onSettings }: { v: MarketView; go: (t: Tab)
             {best.slice(0, 5).map((o) => (
               <tr key={o.key} className="clickable" onClick={() => go(o.tab)} title={`Open ${o.tab}`}>
                 <td className="muted">{o.kind}</td>
-                <td>{o.text}</td>
+                <td>{o.text} <span className="muted small">&middot; {o.orders.toLocaleString()}&times;</span></td>
                 <td className="r good">{pct(o.pct)}</td>
                 <td className="r">
                   <Money v={v} div={o.gainDiv} />

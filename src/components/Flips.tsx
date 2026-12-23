@@ -1,6 +1,7 @@
 import type { Flip } from "../analytics/flips";
+import { MAX_ROUNDING_LOSS } from "../analytics/orders";
 import type { FlipPlan } from "../analytics/reach";
-import { limitText, num, pct } from "../format";
+import { limitText, pct } from "../format";
 import { Money } from "./Money";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
@@ -15,7 +16,7 @@ type FlipKey = "pair" | "net" | "range" | "liquidity" | "activity" | "gain";
 export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[]; paged?: boolean }) {
   const { sorted, Th } = useSorted<FlipRow, FlipKey>(
     flips,
-    (f, k) => (k === "gain" ? f.plan.gainDiv : k === "pair" ? nameOf(v.metaOf(f.pair.a)) + nameOf(v.metaOf(f.pair.b)) : f[k]),
+    (f, k) => (k === "gain" ? f.plan.gainDiv : k === "net" ? f.plan.net : k === "pair" ? nameOf(v.metaOf(f.pair.a)) + nameOf(v.metaOf(f.pair.b)) : f[k]),
     { key: "gain", desc: true },
   );
   const pager = usePager(sorted.length, paged ? undefined : Infinity);
@@ -29,12 +30,12 @@ export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[];
           <Th k="pair" label="Pair" />
           <th title="Place your buy at this price or lower. Anything cheaper is a better fill, so a rate well under this is a strong signal to place the order.">Buy at</th>
           <th title="Place your sell at this price or higher.">Sell at</th>
-          <Th k="net" label="Net" right title="Typical round-trip after two hops of fees" />
+          <Th k="net" label="Net" right title="Return on the minimum order after fees and whole-unit rounding" />
           <Th k="range" label="Range" right title="Lowest to highest hourly price in the window, including one-offs and drift" />
           <Th k="liquidity" label="Volume" right />
           <Th k="activity" label="Active" right />
-          <th title="From your side of the pair if you hold one; otherwise the market-wide figure. Capped at 10% of the pair's volume.">You / market</th>
-          <Th k="gain" label="Your profit" right />
+          <th title="Smallest profitable whole order at the target rates.">Minimum order</th>
+          <Th k="gain" label="Est. profit" right title="Total for complete orders within your stack or the market estimate, capped at 10% of volume" />
         </tr>
       </thead>
       <tbody>
@@ -42,7 +43,8 @@ export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[];
           const a = nameOf(v.metaOf(f.pair.a));
           const b = nameOf(v.metaOf(f.pair.b));
           const s = Math.exp(f.pair.sigma);
-          // Buying B with A: a "low" price for B means more B per A.
+          const { side, other, spend, buys, end, mine, orders } = f.plan;
+          const start = nameOf(v.metaOf(side));
           return (
             <tr key={`${f.pair.a}-${f.pair.b}`}>
               <td>
@@ -50,17 +52,19 @@ export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[];
               </td>
               <td className="small">{limitText(f.pair.mid * s, a, b, "buy")}</td>
               <td className="small">{limitText(f.pair.mid / s, a, b, "sell")}</td>
-              <td className="r good">{pct(f.net)}</td>
+              <td className="r good">{pct(f.plan.net)}</td>
               <td className="r muted">{pct(f.range, 0)}</td>
               <td className="r">
                 <Money v={v} div={f.liquidity} />
               </td>
               <td className="r muted">{Math.round(f.activity * 100)}%</td>
               <td className="small">
-                {f.plan.mine ? "" : "Market: "}Spend {num(f.plan.spend)} {nameOf(v.metaOf(f.plan.side))} on {num(f.plan.buys)} {nameOf(v.metaOf(f.plan.other))}
+                {spend.toLocaleString()} {start} → {buys.toLocaleString()} {nameOf(v.metaOf(other))}
+                <div className="muted">Back to {end.toLocaleString()} {start}</div>
               </td>
               <td className="r good">
                 <Money v={v} div={f.plan.gainDiv} />
+                <div className="small muted">{mine ? "Yours" : "Market"} · {orders.toLocaleString()}×</div>
               </td>
             </tr>
           );
@@ -84,11 +88,13 @@ export function Flips({ v, settings, onSettings, pending, busy, onApply }: { v: 
       <ApplyBar pending={pending} busy={busy} onApply={onApply} />
       <FlipSettingsPanel s={settings} onChange={onSettings} />
       <p className="muted">
-        Every pair whose hourly price swings enough to buy low and sell back high on the same pair. "Buy at" is a ceiling: place your A→B order at that price or lower (the in-game rate is often a bit lower, which is better). "Sell at" is a floor for your B→A order. Only where the price really goes back and forth (a single dip that recovered doesn't count), ranked by your expected profit (or the market-wide figure on pairs you don't hold).
+        Buy at or below the ceiling and sell at or above the floor. If the order starts with the second item, sell first.
+        Minimum orders must earn at least one whole unit after fees and lose at most {MAX_ROUNDING_LOSS * 100}% of the expected return to rounding.
+        Estimated profit counts complete orders your stack can fund, or uses market volume when your stack cannot fund one. Both are capped at 10% of volume.
       </p>
       <div className="row">
         <SearchBox query={query} setQuery={setQuery} inputRef={ref} placeholder="Filter by item…" count={shown.length} total={v.flips.length} />
-        <label title="Only flips on pairs that include something you hold">
+        <label title="Only flips where your stack can fund the minimum order">
           <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} /> Only mine
         </label>
       </div>

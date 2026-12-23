@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import type { Cycle } from "../analytics/arbitrage";
 import type { LoopPlan } from "../analytics/reach";
-import { num, pct, rateText } from "../format";
+import { MAX_ROUNDING_LOSS } from "../analytics/orders";
+import { orderText, pct, rateText } from "../format";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 import { Money } from "./Money";
@@ -15,7 +16,7 @@ type LoopKey = "profit" | "worst" | "bottleneck" | "hops" | "gain";
 export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[]; paged?: boolean }) {
   const { sorted, Th } = useSorted<Loop, LoopKey>(
     cycles,
-    (c, k) => (k === "gain" ? c.plan.gainDiv : k === "hops" ? c.edges.length : c[k]),
+    (c, k) => (k === "gain" ? c.plan.gainDiv : k === "hops" ? c.edges.length : k === "profit" ? c.plan.net : k === "worst" ? c.plan.worst : c.bottleneck),
     { key: "gain", desc: true },
   );
   const pager = usePager(sorted.length, paged ? undefined : Infinity);
@@ -31,8 +32,8 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
           <Th k="profit" label="Profit" right />
           <Th k="worst" label="Range" right title="The loop if every step went one typical swing against you / for you. Sorts by the bad case." />
           <Th k="bottleneck" label="Bottleneck" right title="Smallest hop volume over the window" />
-          <th title="With your own stock where you hold part of the loop; otherwise the market-wide figure. Both are capped at 10% of the thinnest market.">You / market</th>
-          <Th k="gain" label="Your profit" right />
+          <th title="Smallest profitable whole order for this starting item, after fees.">Minimum order</th>
+          <Th k="gain" label="Est. profit" right title="Total across complete orders, capped at 10% of the thinnest market" />
         </tr>
       </thead>
       <tbody>
@@ -58,19 +59,19 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
                 </div>
                 {c.suspect && <div className="warn">Too good: probably a thin market someone dumped into. Check it in game.</div>}
               </td>
-              <td className="r good">{pct(c.profit)}</td>
+              <td className="r good">{pct(c.plan.net)}</td>
               <td className="r muted">
-                {pct(c.worst, 0)} … {pct(c.best, 0)}
+                {pct(c.plan.worst, 0)} … {pct(c.plan.best, 0)}
               </td>
               <td className="r">
                 <Money v={v} div={c.bottleneck} />
               </td>
               <td className="small">
-                {c.plan.mine ? "" : "Market: "}
-                Put in {num(c.plan.spend)} {name(c.plan.start)}, get back {num(c.plan.end)}
+                {orderText(c.plan.path, c.plan.amounts, name)}
               </td>
               <td className="r good">
                 <Money v={v} div={c.plan.gainDiv} />
+                <div className="small muted">{c.plan.mine ? "Yours" : "Market"} &middot; {c.plan.orders.toLocaleString()}&times;</div>
               </td>
             </tr>
           );
@@ -92,7 +93,7 @@ export function Arbitrage({ v, settings, onSettings, pending, busy, onApply }: {
     return v.cycles.filter(
       (c) =>
         (!hideSuspect || !c.suspect) &&
-        (!safeOnly || c.worst > 0) &&
+        (!safeOnly || c.plan.worst > 0) &&
         (!mineOnly || c.plan.mine) &&
         (!q || c.path.some((id) => nameOf(v.metaOf(id)).toLowerCase().includes(q))),
     );
@@ -103,7 +104,8 @@ export function Arbitrage({ v, settings, onSettings, pending, busy, onApply }: {
       <ApplyBar pending={pending} busy={busy} onApply={onApply} />
       <ArbSettingsPanel s={settings} onChange={onSettings} />
       <p className="muted">
-        Every trade loop (up to 4 trades) that comes back with more than they started with, at the window's median prices and after the per-hop fee, ranked by what you would make from your own stock (or the market-wide figure when you hold none of it).
+        Each loop must earn at least one whole unit after fees and lose at most {MAX_ROUNDING_LOSS * 100}% of its expected return to rounding.
+        Profit uses complete orders your stack can fund, or a market estimate if you cannot fund one. Both are capped at 10% of the thinnest market.
         Pairs priced far off the consensus (fat-finger fills, dumped markets) are dropped. These are leads to check on the exchange, not guaranteed fills.
       </p>
       <div className="row">
