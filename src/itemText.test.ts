@@ -13,6 +13,11 @@ Right click this item then left click a rare item to apply it. Rare items can ha
 `;
 
 describe("parseItemText", () => {
+  it("preserves item boundaries and quantities with CR-only clipboard lines", () => {
+    const items = parseItemText((exalt + "\n" + exalt).replace(/\n/g, "\r"));
+    expect(items.map((item) => item.qty)).toEqual([1234, 1234]);
+  });
+
   it("reads name and stack size with thousands separators", () => {
     expect(parseItemText(exalt)).toEqual([{ name: "Exalted Orb", qty: 1234, stacked: true }]);
   });

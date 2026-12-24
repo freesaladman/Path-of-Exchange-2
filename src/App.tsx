@@ -3,6 +3,7 @@ import type { Update } from "@tauri-apps/plugin-updater";
 import { DataDirSetup } from "./components/DataDir";
 import { findUpdate, installAndRestart } from "./updater";
 import { api, type Status } from "./api";
+import { holdingEdits } from "./holdingEdits";
 import { Arbitrage } from "./components/Arbitrage";
 import { Flips } from "./components/Flips";
 import { OverviewSettingsPanel } from "./components/Fields";
@@ -32,6 +33,8 @@ export default function App() {
   const [s, setS] = useState<UiSettings | null>(null);
   const [backfillDays, setBackfillDays] = useState("120");
   const [holdings, setHoldings] = useState<Record<string, number>>({});
+  const [editHoldings, setEditor] = useState<ReturnType<typeof holdingEdits>>();
+  const [holdingsError, setHoldingsError] = useState("");
   const [tab, setTab] = useState<Tab>("Overview");
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const seen = useRef(new Set<string>());
@@ -53,7 +56,12 @@ export default function App() {
       setS(parseSettings(kv.ui));
       if (kv.backfillDays) setBackfillDays(kv.backfillDays);
     });
-    api.holdings().then(setHoldings);
+    let live = true;
+    api.holdings().then((initial) => {
+      if (!live) return;
+      setHoldings(initial);
+      setEditor(() => holdingEdits(initial, api.setHolding, setHoldings));
+    }).catch((error) => { if (live) setHoldingsError(String(error)); });
     refresh();
     const un = api.onSync((sync) => {
       setStatus((cur) => (cur ? { ...cur, sync } : cur));
@@ -61,6 +69,7 @@ export default function App() {
       refresh();
     });
     return () => {
+      live = false;
       un.then((f) => f());
     };
   }, [refresh]);
@@ -214,8 +223,10 @@ export default function App() {
           <Trends v={view} league={league!.name} />
         ) : tab === "Source" ? (
           <Source v={view} settings={s.source} onSettings={patchTab("source") as (p: Partial<SourceSettings>) => void} holdings={holdings} />
+        ) : editHoldings ? (
+          <Portfolio v={view} league={league!.name} settings={s.source} holdings={holdings} editHoldings={editHoldings} />
         ) : (
-          <Portfolio v={view} league={league!.name} settings={s.source} holdings={holdings} onHoldings={setHoldings} />
+          <p className="muted">{holdingsError ? `Couldn't load holdings: ${holdingsError}` : "Loading holdings…"}</p>
         )}
       </main>
 

@@ -28,7 +28,7 @@ const SEPARATOR = /^-{4,}$/;
 
 /** Parses one or more copied items. Returns [] if the text isn't PoE item text. */
 export function parseItemText(text: string): CopiedStack[] {
-  const blocks = text.replace(/\r/g, "").split(/\n(?=Item Class:)/);
+  const blocks = text.replace(/\r\n?/g, "\n").split(/\n(?=Item Class:)/);
   const out: CopiedStack[] = [];
   for (const block of blocks) {
     const stack = parseBlock(block);

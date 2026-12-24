@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ItemId } from "../analytics/market";
 import { MAX_ROUNDING_LOSS } from "../analytics/orders";
 import { bestConversion, bestRoute, routeMinimum, valueHoldings } from "../analytics/portfolio";
-import { api } from "../api";
+import type { holdingEdits } from "../holdingEdits";
 import { orderText, pct } from "../format";
 import { lookupNames, parseItemText } from "../itemText";
 import { allItems, BASES, metasByName, nameOf, type BaseKey } from "../names";
@@ -18,10 +18,10 @@ interface Props {
   /** Shares the Source tab's thresholds. */
   settings: SourceSettings;
   holdings: Record<string, number>;
-  onHoldings: (h: Record<string, number>) => void;
+  editHoldings: ReturnType<typeof holdingEdits>;
 }
 
-export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) {
+export function Portfolio({ v, league, settings, holdings, editHoldings }: Props) {
   const [pick, setPick] = useState("");
   const [qty, setQty] = useState("");
   const [target, setTarget] = useState<BaseKey>("divine");
@@ -33,68 +33,70 @@ export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) 
   const valued = valueHoldings(holdings, v.idOf, v.values);
   const targetId = v.idOf(BASES[target]);
 
-  const save = async (meta: string, n: number) => {
-    await api.setHolding(meta, n);
-    const next = { ...holdings };
-    if (n > 0) next[meta] = n;
-    else delete next[meta];
-    onHoldings(next);
-  };
-
-  // Ctrl+C an item in game, Ctrl+V here. A stack replaces that item's quantity; a single
-  // unstacked item (gems in the gem tab) adds one, so you can paste each gem in turn.
+  const itemRef = useRef<HTMLInputElement>(null);
+  const temporaryTarget = useRef(false);
   const [pasteMsg, setPasteMsg] = useState<string | null>(null);
   const [undo, setUndo] = useState<Record<string, number> | null>(null);
+  const reportError = (error: unknown) => {
+    setUndo(null);
+    setPasteMsg(`Couldn't save all changes: ${String(error)}`);
+  };
+  const save = (meta: string, n: number) => editHoldings((_, set) => set(meta, n)).then(
+    () => true,
+    (error) => { reportError(error); return false; },
+  );
+
   useEffect(() => {
-    const onPaste = async (e: ClipboardEvent) => {
+    const onPaste = (e: ClipboardEvent) => {
       const stacks = parseItemText(e.clipboardData?.getData("text/plain") ?? "");
-      if (!stacks.length) return; // Not item text: let normal paste happen.
-      e.preventDefault();
-      const next = { ...holdings };
-      const before: Record<string, number> = {};
-      const done: string[] = [];
-      const unknown: string[] = [];
-      for (const stack of stacks) {
-        const name = lookupNames(stack).find((n) => metasByName(n).length) ?? stack.name;
-        const metas = metasByName(name);
-        // Prefer the id that actually trades, if a name maps to several.
-        const meta = metas.find((m) => v.idOf(m) !== undefined) ?? metas[0];
-        if (!meta) {
-          unknown.push(lookupNames(stack)[0]);
-          continue;
+      if (!stacks.length) {
+        if (temporaryTarget.current || !(e.target instanceof Element && e.target.closest("input, textarea, [contenteditable]"))) {
+          if (temporaryTarget.current) e.preventDefault();
+          setPasteMsg("No English PoE2 item text found. Copy the item again in game.");
         }
-        if (!(meta in before)) before[meta] = next[meta] ?? 0;
-        const qty = stack.stacked ? stack.qty : (next[meta] ?? 0) + 1;
-        await api.setHolding(meta, qty);
-        next[meta] = qty;
-        done.push(stack.stacked ? `${name} = ${qty.toLocaleString()}` : `${name} +1 → ${qty.toLocaleString()}`);
+        return; // Preserve ordinary text paste.
       }
-      onHoldings(next);
-      setUndo(Object.keys(before).length ? before : null);
-      setPasteMsg([done.length && `Set ${done.join(", ")}`, unknown.length && `Unknown item: ${unknown.join(", ")}`].filter(Boolean).join(" · "));
+      e.preventDefault();
+      void editHoldings(async (next, set) => {
+        const before: Record<string, number> = {};
+        const done: string[] = [];
+        const unknown: string[] = [];
+        for (const stack of stacks) {
+          const name = lookupNames(stack).find((n) => metasByName(n).length) ?? stack.name;
+          const metas = metasByName(name);
+          // Prefer the id that actually trades, if a name maps to several.
+          const meta = metas.find((m) => v.idOf(m) !== undefined) ?? metas[0];
+          if (!meta) {
+            unknown.push(lookupNames(stack)[0]);
+            continue;
+          }
+          if (!(meta in before)) before[meta] = next[meta] ?? 0;
+          const qty = stack.stacked ? stack.qty : (next[meta] ?? 0) + 1;
+          await set(meta, qty);
+          done.push(stack.stacked ? `${name} = ${qty.toLocaleString()}` : `${name} +1 → ${qty.toLocaleString()}`);
+        }
+        setUndo(Object.keys(before).length ? before : null);
+        setPasteMsg([done.length && `Set ${done.join(", ")}`, unknown.length && `Unknown item: ${unknown.join(", ")}`].filter(Boolean).join(" · "));
+      }).catch(reportError);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [holdings, onHoldings, v]);
+  }, [editHoldings, v]);
 
-  const undoPaste = async () => {
+  const undoPaste = () => {
     if (!undo) return;
-    const next = { ...holdings };
-    for (const [meta, qty] of Object.entries(undo)) {
-      await api.setHolding(meta, qty);
-      if (qty > 0) next[meta] = qty;
-      else delete next[meta];
-    }
-    onHoldings(next);
     setUndo(null);
-    setPasteMsg("Undid last paste.");
+    void editHoldings(async (_, set) => {
+      for (const [meta, qty] of Object.entries(undo)) await set(meta, qty);
+      setPasteMsg("Undid last paste.");
+    }).catch(reportError);
   };
 
   const add = async () => {
     const meta = byName.get(pick.trim().toLowerCase());
     const n = Number(qty);
     if (!meta || !(n >= 0)) return;
-    await save(meta, n);
+    if (!(await save(meta, n))) return;
     setPick("");
     setQty("");
   };
@@ -165,6 +167,22 @@ export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) 
   // Typing anywhere (outside another field) goes to the search box; Esc clears it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Give WebKit an editable target for native Command+V. Only the paste
+      // event imports items, so one shortcut can never import twice.
+      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "v" &&
+          !e.defaultPrevented && !(e.target instanceof Element && e.target.closest("input, textarea, [contenteditable]"))) {
+        const previous = document.activeElement;
+        const field = itemRef.current;
+        if (!field) return;
+        temporaryTarget.current = true;
+        field.focus({ preventScroll: true });
+        window.setTimeout(() => {
+          temporaryTarget.current = false;
+          if (document.activeElement !== field) return;
+          field.blur();
+          if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+        }, 0);
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement;
       if (el.closest("input, select, textarea")) return;
@@ -196,7 +214,8 @@ export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) 
         within {settings.maxHops} hops after fees. Orders leave any excess in your stash and skip routes that lose more than {MAX_ROUNDING_LOSS * 100}% to rounding.
       </p>
       <p className="paste-hint">
-        <b>Quick add:</b> hover an item in game, press Ctrl+C, then Ctrl+V anywhere here. A stack replaces that item's quantity; a single
+        <b>Quick add:</b> copy an item while hovering over it in game, then paste here (⌘V on Mac, Ctrl+V on Windows).
+        If needed, click the Item field first. A stack replaces that item's quantity; a single
         gem (gem tab) adds one, so paste each gem in turn.
         {pasteMsg && <span className="good"> {pasteMsg}</span>}
         {undo && (
@@ -206,7 +225,7 @@ export function Portfolio({ v, league, settings, holdings, onHoldings }: Props) 
         )}
       </p>
       <div className="row">
-        <input list="all-items" placeholder="Item (e.g. Exalted Orb)" value={pick} onChange={(e) => setPick(e.target.value)} />
+        <input ref={itemRef} list="all-items" placeholder="Item (e.g. Exalted Orb)" value={pick} onChange={(e) => setPick(e.target.value)} />
         <input type="number" min={0} placeholder="Qty" value={qty} onChange={(e) => setQty(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <button onClick={add}>Add / set</button>
         <datalist id="all-items">
