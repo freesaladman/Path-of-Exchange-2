@@ -24,9 +24,9 @@ export function Num({ label, hint, tip, value, step, onChange }: { label: string
 
 const feeField = (value: number, onChange: (n: number) => void, what: string) => (
   <Num
-    label="Fee per hop (%)"
-    tip={`Every trade on the exchange costs a little: the gold fee, plus usually a slightly worse rate than the average. This knocks that % off each trade in ${what}. Example: at 0.5%, a 3-trade loop must make more than ~1.5% just to break even. Raise it to only see results that clear a bigger safety margin.`}
-    hint="Haircut per trade for gold fees and slippage"
+    label="Slippage per hop (%)"
+    tip={`Trades often fill at a slightly worse rate than the average. This knocks that % off each trade in ${what}. Example: at 0.5%, a 3-trade loop must make more than ~1.5% just to break even. Raise it to only see results that clear a bigger safety margin.`}
+    hint="Haircut per trade for slippage"
     value={value}
     step={0.1}
     onChange={onChange}
@@ -60,6 +60,17 @@ const hopsField = (value: number, onChange: (n: number) => void, what: string) =
     hint={`Longest ${what.replace(/s$/, "")} (3-5)`}
     value={value}
     onChange={(n) => onChange(Math.min(5, Math.max(3, n)))}
+  />
+);
+
+const perGoldField = (value: number, onChange: (n: number) => void) => (
+  <Num
+    label="Min profit per 10k gold (ex)"
+    tip="Every exchange trade costs gold. This hides results whose minimum order earns less than this many Exalted per 10k gold spent, and any with an unknown gold fee. 0 turns the filter off."
+    hint="0 = no filter"
+    value={value}
+    step={0.1}
+    onChange={(n) => onChange(Math.max(0, n))}
   />
 );
 
@@ -112,6 +123,7 @@ export function ArbSettingsPanel({ s, onChange }: { s: ArbSettings; onChange: (p
       {feeField(s.feePct, (feePct) => onChange({ feePct }), "a loop")}
       {volumeField(s.minLiquidityDiv, (minLiquidityDiv) => onChange({ minLiquidityDiv }))}
       {activityField(s.minActivity, (minActivity) => onChange({ minActivity }))}
+      {perGoldField(s.minPerGoldEx, (minPerGoldEx) => onChange({ minPerGoldEx }))}
     </Panel>
   );
 }
@@ -129,6 +141,7 @@ export function FlipSettingsPanel({ s, onChange }: { s: FlipSettings; onChange: 
         value={s.minCrossings}
         onChange={(n) => onChange({ minCrossings: Math.max(1, Math.round(n)) })}
       />
+      {perGoldField(s.minPerGoldEx, (minPerGoldEx) => onChange({ minPerGoldEx }))}
     </Panel>
   );
 }

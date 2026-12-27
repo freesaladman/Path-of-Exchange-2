@@ -1,20 +1,22 @@
 import { useMemo, useState } from "react";
 import type { Cycle } from "../analytics/arbitrage";
 import type { LoopPlan } from "../analytics/reach";
+import type { GoldCost } from "../analytics/gold";
 import { orderText, pct, rateText } from "../format";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
+import { Gold, GOLD_TITLE } from "./Money";
 import { ApplyBar, ArbSettingsPanel } from "./Fields";
 import type { ArbSettings } from "../settings";
 import { SearchBox, usePager, useSorted, useTypeToSearch } from "./table";
 
-type Loop = Cycle & { plan: LoopPlan };
-type LoopKey = "profit" | "hops";
+type Loop = Cycle & { plan: LoopPlan & GoldCost };
+type LoopKey = "profit" | "hops" | "gold";
 
 export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[]; paged?: boolean }) {
   const { sorted, Th } = useSorted<Loop, LoopKey>(
     cycles,
-    (c, k) => (k === "hops" ? c.edges.length : c.plan.net),
+    (c, k) => (k === "hops" ? c.edges.length : k === "gold" ? c.plan.perGold : c.plan.net),
     { key: "profit", desc: true },
   );
   const pager = usePager(sorted.length, paged ? undefined : Infinity);
@@ -28,7 +30,8 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
         <tr>
           <Th k="hops" label="Loop" title="Sort by number of trades" />
           <Th k="profit" label="Profit" right />
-          <th title="Smallest profitable whole order for this starting item, after fees.">Minimum order</th>
+          <th title="Smallest profitable whole order for this starting item, after slippage.">Minimum order</th>
+          <Th k="gold" label="Gold" right title={GOLD_TITLE} />
         </tr>
       </thead>
       <tbody>
@@ -57,6 +60,9 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
               <td className="r good">{pct(c.plan.net)}</td>
               <td className="small">
                 {orderText(c.plan.path, c.plan.amounts, name)}
+              </td>
+              <td className="r">
+                <Gold v={v} cost={c.plan} />
               </td>
             </tr>
           );

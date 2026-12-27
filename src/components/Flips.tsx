@@ -1,7 +1,8 @@
 import type { Flip } from "../analytics/flips";
 import type { FlipPlan } from "../analytics/reach";
+import type { GoldCost } from "../analytics/gold";
 import { limitText, pct } from "../format";
-import { Money } from "./Money";
+import { Gold, GOLD_TITLE, Money } from "./Money";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 import { useMemo, useState } from "react";
@@ -9,13 +10,13 @@ import { ApplyBar, FlipSettingsPanel } from "./Fields";
 import type { FlipSettings } from "../settings";
 import { SearchBox, usePager, useSorted, useTypeToSearch } from "./table";
 
-type FlipRow = Flip & { plan: FlipPlan };
-type FlipKey = "pair" | "net" | "liquidity";
+type FlipRow = Flip & { plan: FlipPlan & GoldCost };
+type FlipKey = "pair" | "net" | "liquidity" | "gold";
 
 export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[]; paged?: boolean }) {
   const { sorted, Th } = useSorted<FlipRow, FlipKey>(
     flips,
-    (f, k) => (k === "net" ? f.plan.net : k === "pair" ? nameOf(v.metaOf(f.pair.a)) + nameOf(v.metaOf(f.pair.b)) : f.liquidity),
+    (f, k) => (k === "net" ? f.plan.net : k === "gold" ? f.plan.perGold : k === "pair" ? nameOf(v.metaOf(f.pair.a)) + nameOf(v.metaOf(f.pair.b)) : f.liquidity),
     { key: "net", desc: true },
   );
   const pager = usePager(sorted.length, paged ? undefined : Infinity);
@@ -29,9 +30,10 @@ export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[];
           <Th k="pair" label="Pair" />
           <th title="Place your buy at this price or lower. Anything cheaper is a better fill, so a rate well under this is a strong signal to place the order.">Buy at</th>
           <th title="Place your sell at this price or higher.">Sell at</th>
-          <Th k="net" label="Net" right title="Return on the minimum order after fees and whole-unit rounding" />
+          <Th k="net" label="Net" right title="Return on the minimum order after slippage and whole-unit rounding" />
           <Th k="liquidity" label="Volume" right />
           <th title="Smallest profitable whole order at the target rates.">Minimum order</th>
+          <Th k="gold" label="Gold" right title={GOLD_TITLE} />
         </tr>
       </thead>
       <tbody>
@@ -55,6 +57,9 @@ export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[];
               <td className="small">
                 {spend.toLocaleString()} {start} → {buys.toLocaleString()} {nameOf(v.metaOf(other))}
                 <div className="muted">Back to {end.toLocaleString()} {start}</div>
+              </td>
+              <td className="r">
+                <Gold v={v} cost={f.plan} />
               </td>
             </tr>
           );

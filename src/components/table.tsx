@@ -6,13 +6,14 @@ export interface SortState<K extends string> {
   desc: boolean;
 }
 
-/** Sorts rows by the active column; clicking a header toggles direction. */
-export function useSorted<T, K extends string>(rows: T[], get: (row: T, key: K) => string | number, initial: SortState<K>) {
+/** Sorts rows by the active column; clicking a header toggles direction. Null (unknown) is always last. */
+export function useSorted<T, K extends string>(rows: T[], get: (row: T, key: K) => string | number | null, initial: SortState<K>) {
   const [sort, setSort] = useState(initial);
   const sorted = useMemo(
     () =>
       [...rows].sort((a, b) => {
         const [x, y] = [get(a, sort.key), get(b, sort.key)];
+        if (x === null || y === null) return Number(x === null) - Number(y === null);
         const c = x < y ? -1 : x > y ? 1 : 0;
         return sort.desc ? -c : c;
       }),

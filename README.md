@@ -7,8 +7,9 @@ A small desktop app (Windows and macOS) that tracks the Path of Exile 2 currency
 ## What it does
 
 - **Collects** GGG's public hourly currency-exchange history for the leagues you track. It backfills the last 14 days by default (configurable, never before league start), then picks up each new hour while the app is open, and stores everything in a local SQLite file.
-- **Arbitrage.** Finds 3- and 4-hop trade loops that come back ahead after a per-hop fee. Results are sorted by profit.
+- **Arbitrage.** Finds 3- and 4-hop trade loops that come back ahead after per-hop slippage. Results are sorted by profit.
 - **Flips.** Finds pairs whose hourly price swings enough to buy low and sell high on the same pair.
+- **Gold fees.** Arbitrage and flips show the gold the minimum order costs and the profit per 10k gold, with an optional minimum.
 - **Trends.** Ranks the biggest movers in the window, with a value chart per item. Drag the divider to resize the list and chart.
 - **Portfolio.** You enter your holdings by hand (PoE2 has no stash API). Paste item text copied in game to add a stack. It shows their value and history.
 - **In-app alerts** when a loop or flip crosses your thresholds.
@@ -67,4 +68,4 @@ Installed copies check for new releases on launch and offer **Update & restart**
 
 The update-signing key lives at `~/.tauri/poex.key` (never in the repo) and as the `TAURI_SIGNING_PRIVATE_KEY` repo secret. If it's lost, installed copies can't verify new updates, so back it up.
 
-Item names come from the community game-data export ([repoe-fork](https://repoe-fork.github.io/poe2/)). A snapshot ships in `src/data/items.json`. To update it, use **Settings → Refresh item names**, or run `npm run gen:items`.
+Item names come from the community game-data export ([repoe-fork](https://repoe-fork.github.io/poe2/)). A snapshot ships in `src/data/items.json`. To update it, use **Settings → Refresh item names**, or run `npm run gen:items`. Gold fees per item come from [poe2db](https://poe2db.tw/us/Currency_Exchange) and ship in `src/data/gold.json`; update them with `npm run gen:gold`.

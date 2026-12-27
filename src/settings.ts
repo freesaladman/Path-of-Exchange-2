@@ -10,7 +10,7 @@ export const WINDOWS = Object.keys(WINDOW_SECS) as WindowKey[];
 
 /** Knobs for the Source tab. */
 export interface SourceSettings {
-  /** % lost per trade hop (gold fee, slippage). */
+  /** % lost per trade hop (slippage). */
   feePct: number;
   maxHops: number;
   /** Per-hop minimum volume over the window, in divines. */
@@ -21,6 +21,8 @@ export interface SourceSettings {
 export interface ArbSettings extends Omit<SourceSettings, "maxHops"> {
   /** Minimum share of window hours a pair must have traded (0-1). */
   minActivity: number;
+  /** Least profit per 10k gold of fees, in Exalted; 0 = no filter. */
+  minPerGoldEx: number;
 }
 
 export interface FlipSettings {
@@ -29,6 +31,7 @@ export interface FlipSettings {
   minActivity: number;
   /** Times the price must cross its median in the window. */
   minCrossings: number;
+  minPerGoldEx: number;
 }
 
 export interface OverviewSettings {
@@ -52,8 +55,8 @@ export const DEFAULTS: UiSettings = {
   league: null,
   window: "24h",
   source: { feePct: 0.5, maxHops: 4, minLiquidityDiv: 20 },
-  arb: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.5 },
-  flip: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.25, minCrossings: 3 },
+  arb: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.5, minPerGoldEx: 0 },
+  flip: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.25, minCrossings: 3, minPerGoldEx: 0 },
   overview: { minProfitDiv: 0.5 },
   alertArbPct: 3,
   alertFlipPct: 10,

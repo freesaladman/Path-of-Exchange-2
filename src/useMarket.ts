@@ -2,11 +2,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { findCycles, type Cycle } from "./analytics/arbitrage";
 import { findFlips, type Flip } from "./analytics/flips";
+import { orderGold, perTenThousandGold, type GoldCost } from "./analytics/gold";
 import { marketFlip, planFlip, planLoop, type FlipPlan, type LoopPlan } from "./analytics/reach";
 import { buildMarket, toPair, withoutOutliers, type ItemId, type Market } from "./analytics/market";
 import { rankTrends, type Trend } from "./analytics/trends";
 import { itemLiquidity, valueAll } from "./analytics/valuation";
 import { api, type LeagueInfo } from "./api";
+import { goldFee } from "./gold";
 import { BASES } from "./names";
 import { WINDOW_SECS, type ArbSettings, type FlipSettings, type UiSettings, type WindowKey } from "./settings";
 
@@ -29,9 +31,9 @@ export interface MarketView {
   /** Exalted and Chaos in divines, for showing amounts in all three units. */
   rates: { ex: number; c: number };
   /** Every loop in the market, ranked by your profit (market-wide figure where you hold none of it). */
-  cycles: (Cycle & { plan: LoopPlan })[];
+  cycles: (Cycle & { plan: LoopPlan & GoldCost })[];
   /** Every flip in the market, ranked the same way. */
-  flips: (Flip & { plan: FlipPlan })[];
+  flips: (Flip & { plan: FlipPlan & GoldCost })[];
   trends: Trend[];
 }
 
@@ -147,6 +149,7 @@ function analyzeMarket(raw: Raw, arb: ArbSettings, flip: FlipSettings) {
     startValues: sideValues(raw.start),
     endValues: sideValues(raw.end),
     feePct: arb.feePct,
+    minPerGoldEx: { arb: arb.minPerGoldEx, flip: flip.minPerGoldEx },
   };
 }
 
@@ -160,6 +163,14 @@ function withHoldings(core: Core, holdings: Record<string, number>): MarketView 
   }
   const held = new Set(heldQty.keys());
   const onlyHeld = (m: Map<ItemId, number>) => new Map([...m].filter(([id]) => held.has(id)));
+  const feeOf = (id: ItemId) => goldFee(metaById.get(id));
+  // Gold is charged on the minimum order, so its profit is what gets compared.
+  const goldCost = (path: ItemId[], amounts: number[]): GoldCost => {
+    const gold = orderGold(path, amounts, feeOf);
+    const profit = (amounts[amounts.length - 1] - amounts[0]) * (values.get(path[0]) ?? 0);
+    return { gold, perGold: perTenThousandGold(profit, gold) };
+  };
+  const worthGold = ({ perGold }: GoldCost, minEx: number) => !(minEx > 0) || (perGold !== null && perGold >= minEx * core.rates.ex);
 
   return {
     scope: raw.scope,
@@ -176,13 +187,17 @@ function withHoldings(core: Core, holdings: Record<string, number>): MarketView 
     cycles: core.cycles
       .flatMap((c) => {
         const plan = planLoop(c, heldQty, values, core.feePct) ?? planLoop(c, null, values, core.feePct);
-        return plan ? [{ ...c, plan }] : [];
+        if (!plan) return [];
+        const cost = goldCost(plan.path, plan.amounts);
+        return worthGold(cost, core.minPerGoldEx.arb) ? [{ ...c, plan: { ...plan, ...cost } }] : [];
       })
       .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv),
     flips: core.flips
       .flatMap((f) => {
         const plan = planFlip(f, heldQty, values) ?? marketFlip(f, values);
-        return plan ? [{ ...f, plan }] : [];
+        if (!plan) return [];
+        const cost = goldCost([plan.side, plan.other, plan.side], [plan.spend, plan.buys, plan.end]);
+        return worthGold(cost, core.minPerGoldEx.flip) ? [{ ...f, plan: { ...plan, ...cost } }] : [];
       })
       .sort((a, b) => b.plan.gainDiv - a.plan.gainDiv),
     trends: rankTrends(core.startValues, onlyHeld(core.endValues), liquidity, 0),
