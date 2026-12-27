@@ -1,27 +1,28 @@
 # Path of Exchange 2
 
-A small desktop app (Windows and macOS) that tracks the Path of Exile 2 currency exchange. It finds arbitrage loops, flip candidates and price trends, and values your currency.
+A small desktop app (Windows and macOS) that tracks the Path of Exile 2 currency exchange. It finds arbitrage loops, flip candidates, the best way to buy or sell an item and price trends, and values your currency. It's for trades you make by hand: it never touches the game.
 
 > This product isn't affiliated with or endorsed by Grinding Gear Games in any way.
 
 ## What it does
 
 - **Collects** GGG's public hourly currency-exchange history for the leagues you track. It backfills the last 14 days by default (configurable, never before league start), then picks up each new hour while the app is open, and stores everything in a local SQLite file.
+- **Overview.** The best loops and flips for what you hold, the most traded items and your biggest movers.
 - **Arbitrage.** Finds 3- and 4-hop trade loops that come back ahead after per-hop slippage. Results are sorted by profit. Source and arbitrage flag results too far better than market (30% by default) as suspect.
 - **Flips.** Finds pairs whose hourly price swings enough to buy low and sell high on the same pair.
 - **Source.** Buy: the cheapest way to get an item with what you hold. Sell: the most valuable way to turn a stack into Divine, Exalted or Chaos, with the gold it costs, plus what a single direct trade into each gives. Paste item text copied in game to fill it in.
 - **Gold fees.** Source shows the gold each route costs. Arbitrage and flips show the gold the minimum order costs and the profit per 10k gold, with an optional minimum.
 - **Pinned.** Pin a loop, flip or Source route to freeze it as you saw it, then compare it with prices in the current window.
-- **Trends.** Ranks the biggest movers in the window, with a value chart per item. Drag the divider to resize the list and chart.
+- **Trends.** Ranks the biggest movers among the items you hold, with a value chart per item. Drag the divider to resize the list and chart.
 - **Portfolio.** You enter your holdings by hand (PoE2 has no stash API). Paste item text copied in game to add a stack. It shows their value and history.
 - **In-app alerts** when a loop or flip crosses your thresholds.
 
-The window can be 1h, 6h, 24h or 7d. Each view's thresholds are behind its gear icon. Values can be shown in Divine, Exalted or Chaos.
+The window can be 1h, 6h, 24h or 7d. Each view's thresholds are behind its gear icon. Values are shown in Divine, Exalted and Chaos side by side.
 
 ## Data notes
 
-- The data is hourly, with a ~5 minute delay, and there's nothing for the current hour. "Live" here means "as of the last full hour".
-- Prices are the **VWAP** for each hour (volume of B / volume of A). GGG's `lowest_ratio`/`highest_ratio` are single extreme fills, often fat-finger outliers, so the app ignores them.
+- The data is hourly, with a ~6 minute delay, and there's nothing for the current hour. "Live" here means "as of the last full hour".
+- Prices are the **VWAP** for each hour (volume of B / volume of A). GGG's `lowest_ratio`/`highest_ratio` are single extreme fills, often fat-finger outliers, so the app ignores them. A window's price is the median of its hourly prices, and pairs that stray more than 1.5x from the price implied by the rest of the market are left out of loops, flips and routes.
 - Hourly bars are kept for 14 days, then rolled into daily bars. One league is roughly 3 MB/day of hourly data.
 - The app never trades for you. Automating the game breaks GGG's rules, so every result is a lead for you to check and place by hand.
 
@@ -64,7 +65,7 @@ Or grab the installer for your OS from [Releases](https://github.com/freesaladma
 - **Windows**: `…_x64-setup.exe`. The builds are unsigned, so SmartScreen may say "unknown publisher": click More info → Run anyway.
 - **macOS** (Apple Silicon and Intel): `….dmg`, then drag the app into Applications. The first time, right-click the app → Open, or run `xattr -cr "/Applications/Path of Exchange 2.app"`.
 
-Installed copies check for new releases on launch and offer **Update & restart**. You can also check by hand in Settings.
+Installed copies check for new releases on launch and offer **Update & restart**. You can also check by hand with **Check for updates** at the bottom of the window.
 
 ## Releasing
 
@@ -75,3 +76,7 @@ Installed copies check for new releases on launch and offer **Update & restart**
 The update-signing key lives at `~/.tauri/poex.key` (never in the repo) and as the `TAURI_SIGNING_PRIVATE_KEY` repo secret. If it's lost, installed copies can't verify new updates, so back it up.
 
 Item names come from the community game-data export ([repoe-fork](https://repoe-fork.github.io/poe2/)). A snapshot ships in `src/data/items.json`. To update it, use **Settings → Refresh item names**, or run `npm run gen:items`. Gold fees per item come from [poe2db](https://poe2db.tw/us/Currency_Exchange) and ship in `src/data/gold.json`; update them with `npm run gen:gold`.
+
+## License
+
+[MIT](LICENSE)
