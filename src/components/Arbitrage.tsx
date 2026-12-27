@@ -95,7 +95,7 @@ export function Arbitrage({ v, settings, onSettings, pending, busy, onApply }: {
       <ApplyBar pending={pending} busy={busy} onApply={onApply} />
       <div className="row">
         <SearchBox query={query} setQuery={setQuery} inputRef={ref} placeholder="Filter by item…" count={shown.length} total={v.cycles.length} />
-        <label title="Hide loops over 30% profit, which are almost always dumped markets">
+        <label title="Hide loops above the suspect cutoff, which are almost always dumped markets">
           <input type="checkbox" checked={hideSuspect} onChange={(e) => setHideSuspect(e.target.checked)} /> Hide suspect
         </label>
         <label title="Only loops that start from something you hold">

@@ -7,9 +7,9 @@ A small desktop app (Windows and macOS) that tracks the Path of Exile 2 currency
 ## What it does
 
 - **Collects** GGG's public hourly currency-exchange history for the leagues you track. It backfills the last 14 days by default (configurable, never before league start), then picks up each new hour while the app is open, and stores everything in a local SQLite file.
-- **Arbitrage.** Finds 3- and 4-hop trade loops that come back ahead after per-hop slippage. Results are sorted by profit.
+- **Arbitrage.** Finds 3- and 4-hop trade loops that come back ahead after per-hop slippage. Results are sorted by profit. Source and arbitrage flag results too far better than market (30% by default) as suspect.
 - **Flips.** Finds pairs whose hourly price swings enough to buy low and sell high on the same pair.
-- **Source.** Buy: the cheapest way to get an item with what you hold. Sell: the most valuable way to turn a stack into Divine, Exalted or Chaos, with the gold it costs. Paste item text copied in game to fill it in.
+- **Source.** Buy: the cheapest way to get an item with what you hold. Sell: the most valuable way to turn a stack into Divine, Exalted or Chaos, with the gold it costs, plus what a single direct trade into each gives. Paste item text copied in game to fill it in.
 - **Gold fees.** Source shows the gold each route costs. Arbitrage and flips show the gold the minimum order costs and the profit per 10k gold, with an optional minimum.
 - **Trends.** Ranks the biggest movers in the window, with a value chart per item. Drag the divider to resize the list and chart.
 - **Portfolio.** You enter your holdings by hand (PoE2 has no stash API). Paste item text copied in game to add a stack. It shows their value and history.

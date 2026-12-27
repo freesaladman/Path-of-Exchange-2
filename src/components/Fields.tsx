@@ -43,6 +43,16 @@ const volumeField = (value: number, onChange: (n: number) => void) => (
   />
 );
 
+const suspectField = (value: number, onChange: (n: number) => void) => (
+  <Num
+    label="Suspect above (%)"
+    tip="A result that beats market value by more than this is almost always a thin or mispriced market, so it's flagged and ranked behind the believable ones. 0 never flags."
+    hint="0 = never flag"
+    value={value}
+    onChange={(n) => onChange(Math.max(0, n))}
+  />
+);
+
 const activityField = (value: number, onChange: (n: number) => void) => (
   <Num
     label="Min activity (%)"
@@ -113,6 +123,7 @@ export function SourceSettingsPanel({ s, onChange }: { s: SourceSettings; onChan
       {feeField(s.feePct, (feePct) => onChange({ feePct }), "a route")}
       {hopsField(s.maxHops, (maxHops) => onChange({ maxHops }), "routes")}
       {volumeField(s.minLiquidityDiv, (minLiquidityDiv) => onChange({ minLiquidityDiv }))}
+      {suspectField(s.suspectPct, (suspectPct) => onChange({ suspectPct }))}
     </Panel>
   );
 }
@@ -124,6 +135,7 @@ export function ArbSettingsPanel({ s, onChange }: { s: ArbSettings; onChange: (p
       {volumeField(s.minLiquidityDiv, (minLiquidityDiv) => onChange({ minLiquidityDiv }))}
       {activityField(s.minActivity, (minActivity) => onChange({ minActivity }))}
       {perGoldField(s.minPerGoldEx, (minPerGoldEx) => onChange({ minPerGoldEx }))}
+      {suspectField(s.suspectPct, (suspectPct) => onChange({ suspectPct }))}
     </Panel>
   );
 }

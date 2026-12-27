@@ -1,16 +1,16 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { ItemId } from "../analytics/market";
-import { orderGold } from "../analytics/gold";
+import { orderGold, perTenThousandGold } from "../analytics/gold";
 import { planSourcing, type SourceOption } from "../analytics/sourcing";
 import { orderText, pct } from "../format";
 import { goldFee } from "../gold";
-import { Money } from "./Money";
+import { GAIN_GOLD_TITLE, Gold, Money } from "./Money";
 import { BASES, nameOf } from "../names";
 import type { SourceSettings } from "../settings";
 import { SourceSettingsPanel } from "./Fields";
 import type { MarketView } from "../useMarket";
 import { Sell } from "./Sell";
-import { useTradeable, VolumeCard } from "./tradeable";
+import { SuspectWarn, useTradeable, VolumeCard } from "./tradeable";
 
 interface Props {
   v: MarketView;
@@ -52,14 +52,19 @@ function Buy({ v, settings, onSettings, holdings, toggle }: Props & { toggle: Re
       maxHops: settings.maxHops,
       feePct: settings.feePct,
       minLiquidity: settings.minLiquidityDiv,
+      suspectPct: settings.suspectPct,
       alsoQuote,
     });
-  }, [v, target, qty, holdings, settings.maxHops, settings.feePct, settings.minLiquidityDiv]);
+  }, [v, target, qty, holdings, settings.maxHops, settings.feePct, settings.minLiquidityDiv, settings.suspectPct]);
 
   const show = (div: number) => <Money v={v} div={div} />;
   const name = (id: ItemId) => nameOf(v.metaOf(id));
-  const gold = (o: SourceOption) => orderGold(o.route.path, o.amounts, (id) => goldFee(v.metaOf(id)))?.toLocaleString() ?? "?";
   const targetValue = target !== undefined ? v.values.get(target) ?? 0 : 0;
+  const goldCost = (o: SourceOption) => {
+    const gold = orderGold(o.route.path, o.amounts, (id) => goldFee(v.metaOf(id)));
+    const gain = o.amounts[o.amounts.length - 1] * targetValue - o.costDivForWant;
+    return { gold, perGold: perTenThousandGold(gain, gold) };
+  };
   // Only quote currencies you hold enough of to pay the full whole-unit price yourself.
   const quotable = plan?.options.filter((o) => o.held >= o.spendForWant) ?? [];
 
@@ -97,6 +102,7 @@ function Buy({ v, settings, onSettings, holdings, toggle }: Props & { toggle: Re
                 for {plan.covered.toLocaleString()} of {qty.toLocaleString()}
                 {plan.covered > 0 && targetValue > 0 && ` \u00b7 ${pct(plan.costDiv / (targetValue * plan.covered) - 1)} vs market`}
               </span>
+              {plan.steps.some((s) => s.option.suspect) && <SuspectWarn />}
             </div>
             <VolumeCard v={v} item={target} qty={qty} verb="buy" />
           </div>
@@ -119,19 +125,22 @@ function Buy({ v, settings, onSettings, holdings, toggle }: Props & { toggle: Re
                   <th>Route</th>
                   <th className="r">Get</th>
                   <th className="r">Cost</th>
-                  <th className="r" title="Gold fee for every trade in this step">Gold</th>
+                  <th className="r" title={GAIN_GOLD_TITLE}>Gold</th>
                 </tr>
               </thead>
               <tbody>
                 {plan.steps.map((s) => (
-                  <tr key={s.option.from}>
+                  <tr key={s.option.from} className={s.option.suspect ? "suspect" : ""}>
                     <td>
                       {s.spend.toLocaleString()} {name(s.option.from)}
                     </td>
-                    <td className="small">{orderText(s.option.route.path, s.option.amounts, name)}</td>
+                    <td className="small">
+                      {orderText(s.option.route.path, s.option.amounts, name)}
+                      {s.option.suspect && <SuspectWarn />}
+                    </td>
                     <td className="r">{s.units.toLocaleString()}</td>
                     <td className="r">{show(s.costDiv)}</td>
-                    <td className="r">{gold(s.option)}</td>
+                    <td className="r"><Gold v={v} cost={goldCost(s.option)} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -150,22 +159,25 @@ function Buy({ v, settings, onSettings, holdings, toggle }: Props & { toggle: Re
                 <th className="r" title="Whole units of the paying currency that buy exactly the amount you asked for">Cost for {qty.toLocaleString()}</th>
                 <th className="r">Cost (value)</th>
                 <th className="r" title="How much more than the item's market value you pay this way">vs market</th>
-                <th className="r" title="Gold fee for every trade on this route">Gold</th>
+                <th className="r" title={GAIN_GOLD_TITLE}>Gold</th>
                 <th className="r">You hold</th>
                 <th className="r" title="How many your holding could buy">Can buy</th>
               </tr>
             </thead>
             <tbody>
               {quotable.map((o) => (
-                <tr key={o.from}>
+                <tr key={o.from} className={o.suspect ? "suspect" : ""}>
                   <td>{name(o.from)}</td>
-                  <td className="small">{o.route.path.map(name).join(" → ")}</td>
+                  <td className="small">
+                    {o.route.path.map(name).join(" → ")}
+                    {o.suspect && <SuspectWarn />}
+                  </td>
                   <td className="r">{o.spendForWant.toLocaleString()}</td>
                   <td className="r">
                     <Money v={v} div={o.costDivForWant} />
                   </td>
                   <td className={`r ${o.premium <= 0.02 ? "good" : o.premium > 0.15 ? "bad" : ""}`}>{pct(o.premium)}</td>
-                  <td className="r">{gold(o)}</td>
+                  <td className="r"><Gold v={v} cost={goldCost(o)} /></td>
                   <td className="r muted">{o.held ? o.held.toLocaleString() : "-"}</td>
                   <td className="r">{o.held ? o.affordable.toLocaleString() : "-"}</td>
                 </tr>

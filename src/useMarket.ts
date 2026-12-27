@@ -138,6 +138,7 @@ function analyzeMarket(raw: Raw, arb: ArbSettings, flip: FlipSettings) {
       minHours: hoursFor(arb.minActivity),
       minProfit: 0.002,
       limit: 20000,
+      suspectPct: arb.suspectPct,
     }),
     flips: findFlips(market.pairs, values, {
       feePct: flip.feePct,

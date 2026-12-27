@@ -1,3 +1,4 @@
+import { isSuspect } from "./arbitrage";
 import type { ItemId, Market } from "./market";
 import { purchaseRoute, routeMinimum, routesTo, type Route } from "./portfolio";
 
@@ -19,6 +20,8 @@ export interface SourceOption {
   costDivForWant: number;
   /** Units at each stop of the route, for this order. */
   amounts: number[];
+  /** So far under market that it's probably a thin, mispriced market. */
+  suspect: boolean;
 }
 
 export interface PlanStep {
@@ -46,7 +49,8 @@ export interface SourcingPlan {
 /**
  * Cheapest ways to get `want` units of `target`: every currency you hold (plus `alsoQuote`,
  * e.g. Divine/Exalted/Chaos for reference) priced through its best route after fees, then a
- * greedy plan that spends the cheapest sources first.
+ * greedy plan that spends the cheapest sources first. Suspect orders are used only when nothing
+ * believable is left.
  */
 export function planSourcing(
   market: Market,
@@ -54,7 +58,7 @@ export function planSourcing(
   target: ItemId,
   want: number,
   holdings: Map<ItemId, number>,
-  o: { maxHops: number; feePct: number; minLiquidity: number; alsoQuote: ItemId[] },
+  o: { maxHops: number; feePct: number; minLiquidity: number; suspectPct: number; alsoQuote: ItemId[] },
 ): SourcingPlan {
   want = Math.max(1, Math.floor(want));
   const targetValue = values.get(target) ?? 0;
@@ -77,22 +81,28 @@ export function planSourcing(
       const { units, spend, amounts } = order;
       const costPerUnit = spend / units;
       const costDiv = costPerUnit * value;
-      if (best && (costDiv > best.option.costDiv || (costDiv === best.option.costDiv && units <= best.units))) continue;
+      // Value received over divines spent.
+      const suspect = isSuspect(targetValue / costDiv - 1, o.suspectPct);
+      if (best) {
+        const worse = Number(suspect) - Number(best.option.suspect) || costDiv - best.option.costDiv;
+        if (worse > 0 || (worse === 0 && units <= best.units)) continue;
+      }
       const option: SourceOption = {
         from, route, costPerUnit, costDiv, held,
         premium: targetValue ? costDiv / targetValue - 1 : 0,
         affordable: purchaseRoute(route, o.feePct, held)?.units ?? 0,
-        spendForWant: spend, costDivForWant: spend * value, amounts,
+        spendForWant: spend, costDivForWant: spend * value, amounts, suspect,
       };
       best = { option, units, spend, costDiv: spend * value };
     }
     return best;
   }
 
+  const rank = (a: SourceOption, b: SourceOption) => Number(a.suspect) - Number(b.suspect) || a.costDiv - b.costDiv;
   const options = sources.flatMap((source) => {
     const full = quote(source, want, true);
     return full ? [full.option] : [];
-  }).sort((a, b) => a.costDiv - b.costDiv);
+  }).sort(rank);
 
   const steps: PlanStep[] = [];
   let remaining = want;
@@ -103,7 +113,7 @@ export function planSourcing(
       const step = quote(source, remaining, false);
       return step ? [step] : [];
     });
-    const next = choices.sort((a, b) => a.option.costDiv - b.option.costDiv)[0];
+    const next = choices.sort((a, b) => rank(a.option, b.option))[0];
     if (!next) break;
     steps.push(next);
     costDiv += next.costDiv;
@@ -112,7 +122,13 @@ export function planSourcing(
   }
   // A partial first purchase can leave a remainder too small for the next source.
   const full = options.find((option) => option.held >= option.spendForWant);
-  if (full && (remaining || full.costDivForWant < costDiv - 1e-12)) {
+  // Believability beats price: a suspect order never displaces believable steps just for being cheaper,
+  // and a believable one replaces suspect steps even when it costs more.
+  const cheaper = !!full && full.costDivForWant < costDiv - 1e-12;
+  const better = full?.suspect
+    ? cheaper && steps.every((s) => s.option.suspect)
+    : cheaper || steps.some((s) => s.option.suspect);
+  if (full && (remaining || better)) {
     steps.splice(0, steps.length, { option: full, units: want, spend: full.spendForWant, costDiv: full.costDivForWant });
     remaining = 0;
     costDiv = full.costDivForWant;

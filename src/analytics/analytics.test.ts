@@ -45,7 +45,7 @@ describe("valuation", () => {
 });
 
 describe("arbitrage", () => {
-  const opts = { maxHops: 4, feePct: 0, minLiquidity: 0, minHours: 1, minProfit: 0.01, limit: 10 };
+  const opts = { maxHops: 4, feePct: 0, minLiquidity: 0, minHours: 1, minProfit: 0.01, limit: 10, suspectPct: 30 };
 
   it("finds the mispriced loop and reports it once", () => {
     const cycles = findCycles(market, values, opts);
@@ -63,6 +63,13 @@ describe("arbitrage", () => {
   it("only keeps loops through held items when scoped", () => {
     expect(findCycles(market, values, { ...opts, touches: new Set([D]) }).every((c) => c.path.includes(D))).toBe(true);
     expect(findCycles(market, values, { ...opts, touches: new Set([99]) })).toHaveLength(0);
+  });
+
+  it("flags loops above the suspect cutoff, never at 0", () => {
+    const flags = (suspectPct: number) => findCycles(market, values, { ...opts, suspectPct }).map((c) => c.suspect);
+    expect(flags(20)).toContain(true);
+    expect(flags(30)).not.toContain(true);
+    expect(flags(0)).not.toContain(true);
   });
 
   it("ignores a consistent market", () => {
@@ -144,6 +151,11 @@ describe("parseSettings", () => {
     for (const w of ["1h", "6h", "24h", "7d"]) expect(load(w)).toBe(w);
   });
 
+  it("loads old settings with a 30% suspect cutoff", () => {
+    const s = parseSettings(JSON.stringify({ source: { feePct: 1 }, arb: { feePct: 1 } }));
+    expect([s.source.suspectPct, s.arb.suspectPct]).toEqual([30, 30]);
+  });
+
   it("loads removed or unknown windows as 24h", () => {
     for (const w of ["30d", "league", "2y", "toString", 7, null, undefined]) expect(load(w)).toBe("24h");
   });
@@ -163,7 +175,7 @@ describe("trends", () => {
 });
 
 describe("sourcing", () => {
-  const o = { maxHops: 3, feePct: 0, minLiquidity: 0, alsoQuote: [D] };
+  const o = { maxHops: 3, feePct: 0, minLiquidity: 0, suspectPct: 30, alsoQuote: [D] };
 
   it("rejects fractional intermediate purchases and quotes only efficient batches", () => {
     const m = buildMarket([pair(C, E, 0.157), pair(E, T, 2)]);
@@ -199,6 +211,29 @@ describe("sourcing", () => {
     expect(plan.steps.reduce((n, s) => n + s.units, 0)).toBe(3);
   });
 
+  // A Divine is worth 1; Chaos buys it at 0.609 div (+64%), Exalted at exactly market.
+  const dumped = buildMarket([pair(C, D, 1 / 0.609), pair(E, D, 1)]);
+  const flat = new Map([[D, 1], [C, 1], [E, 1]]);
+  const divines = (want: number, c: number, e: number, suspectPct = 30) =>
+    planSourcing(dumped, flat, D, want, new Map([[C, c], [E, e]]), { ...o, maxHops: 1, suspectPct, alsoQuote: [] });
+
+  it("uses a suspect price only when nothing believable is available", () => {
+    const plan = divines(100, 1000, 1000);
+    expect(plan.options.map((x) => [x.from, x.suspect])).toEqual([[E, false], [C, true]]);
+    expect(plan.steps.map((s) => s.option.from)).toEqual([E]);
+    expect(divines(100, 1000, 36).steps[0].option).toMatchObject({ from: E, suspect: false });
+    expect(divines(100, 1000, 0).steps[0].option).toMatchObject({ from: C, suspect: true });
+    expect(divines(100, 1000, 1000, 0).steps[0].option).toMatchObject({ from: C, suspect: false });
+  });
+
+  it("never swaps a believable plan for a cheaper suspect one", () => {
+    // Two believable sources cover it together; Chaos alone would be cheaper but suspect.
+    const m = buildMarket([pair(C, D, 1 / 0.609), pair(E, D, 1), pair(T, D, 1)]);
+    const plan = planSourcing(m, new Map([...flat, [T, 1]]), D, 100, new Map([[C, 1000], [E, 50], [T, 50]]), { ...o, maxHops: 1, alsoQuote: [] });
+    expect(plan.covered).toBe(100);
+    expect(plan.steps.map((s) => s.option.from).sort()).toEqual([E, T]);
+  });
+
   it("reports what holdings can't cover and still quotes unheld currencies", () => {
     const plan = planSourcing(market, values, T, 100, new Map([[C, 4]]), o);
     expect(plan.short).toBeCloseTo(98);
@@ -207,7 +242,7 @@ describe("sourcing", () => {
 });
 
 describe("reach", () => {
-  const opts = { maxHops: 4, feePct: 0, minLiquidity: 0, minHours: 1, minProfit: 0.01, limit: 10 };
+  const opts = { maxHops: 4, feePct: 0, minLiquidity: 0, minHours: 1, minProfit: 0.01, limit: 10, suspectPct: 30 };
   const loop = () => findCycles(market, values, opts).find((c) => c.path.includes(T) && c.path.length === 4)!;
 
   it("rotates a loop to start on what you hold and sizes it to your stack", () => {

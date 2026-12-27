@@ -1,4 +1,4 @@
-// What Buy and Sell share: the item picker's choices and the volume card.
+// What Buy and Sell share: the item picker's choices, the suspect warning and the volume card.
 import { useMemo } from "react";
 import type { ItemId } from "../analytics/market";
 import { num } from "../format";
@@ -17,6 +17,8 @@ export function useTradeable(v: MarketView) {
   const byName = useMemo(() => new Map(list.map((t) => [t.name.toLowerCase(), t.id])), [list]);
   return { list, byName };
 }
+
+export const SuspectWarn = () => <div className="warn">Too good: probably a thin market. Check it in game.</div>;
 
 export function VolumeCard({ v, item, qty, verb }: { v: MarketView; item: ItemId; qty: number; verb: "buy" | "sell" }) {
   // Units of the item traded per hour across all its markets in the window.

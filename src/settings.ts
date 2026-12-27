@@ -15,6 +15,8 @@ export interface SourceSettings {
   maxHops: number;
   /** Per-hop minimum volume over the window, in divines. */
   minLiquidityDiv: number;
+  /** Results more than this % over market are flagged as suspect; 0 = never. */
+  suspectPct: number;
 }
 
 /** Loop length is fixed (see MAX_HOPS in useMarket). */
@@ -54,8 +56,8 @@ export interface UiSettings {
 export const DEFAULTS: UiSettings = {
   league: null,
   window: "24h",
-  source: { feePct: 0.5, maxHops: 4, minLiquidityDiv: 20 },
-  arb: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.5, minPerGoldEx: 0 },
+  source: { feePct: 0.5, maxHops: 4, minLiquidityDiv: 20, suspectPct: 30 },
+  arb: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.5, minPerGoldEx: 0, suspectPct: 30 },
   flip: { feePct: 0.5, minLiquidityDiv: 20, minActivity: 0.25, minCrossings: 3, minPerGoldEx: 0 },
   overview: { minProfitDiv: 0.5 },
   alertArbPct: 3,

@@ -10,6 +10,8 @@ export interface ArbOptions {
   /** Only keep cycles at or above this mid-rate profit (fraction, 0.01 = 1%). */
   minProfit: number;
   limit: number;
+  /** Profit above this % is flagged as suspect; 0 = never. */
+  suspectPct: number;
   /** If set, only loops that pass through at least one of these items. */
   touches?: Set<ItemId>;
 }
@@ -28,8 +30,8 @@ export interface Cycle {
   suspect: boolean;
 }
 
-/** Above this mid-rate profit a loop is flagged as suspect. */
-export const SUSPECT_PROFIT = 0.3;
+/** Is a gain over market (a fraction) past the cutoff (a %, 0 = never)? */
+export const isSuspect = (over: number, suspectPct: number) => suspectPct > 0 && over > suspectPct / 100;
 
 /**
  * Finds trade loops that end with more of the start item than they began with.
@@ -64,7 +66,7 @@ export function findCycles(market: Market, values: Map<ItemId, number>, o: ArbOp
             worst: all.reduce((x, h) => x * h.worst, 1) * fee - 1,
             bottleneck,
             score: profit * bottleneck,
-            suspect: profit > SUSPECT_PROFIT,
+            suspect: isSuspect(profit, o.suspectPct),
           });
         }
         continue;

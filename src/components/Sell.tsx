@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ItemId } from "../analytics/market";
-import { planSelling } from "../analytics/selling";
+import { perTenThousandGold } from "../analytics/gold";
+import { directSales, planSelling } from "../analytics/selling";
 import { orderText, pct } from "../format";
 import { goldFee } from "../gold";
 import { lookupNames, parseItemText } from "../itemText";
@@ -9,8 +10,8 @@ import { useNativePaste } from "../nativePaste";
 import type { SourceSettings } from "../settings";
 import type { MarketView } from "../useMarket";
 import { SourceSettingsPanel } from "./Fields";
-import { Money } from "./Money";
-import { useTradeable, VolumeCard } from "./tradeable";
+import { GAIN_GOLD_TITLE, Gold, Money } from "./Money";
+import { SuspectWarn, useTradeable, VolumeCard } from "./tradeable";
 
 interface Props {
   v: MarketView;
@@ -54,16 +55,18 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
 
   const plan = useMemo(() => {
     if (item === undefined || !qty) return null;
-    const targets = Object.values(BASES)
+    const targets = [BASES.divine, BASES.chaos, BASES.exalted]
       .map((m) => v.idOf(m))
       .filter((x): x is ItemId => x !== undefined);
-    return planSelling(v.market, v.values, item, qty, targets, {
+    const o = {
       maxHops: settings.maxHops,
       feePct: settings.feePct,
       minLiquidity: settings.minLiquidityDiv,
-      feeOf: (id) => goldFee(v.metaOf(id)),
-    });
-  }, [v, item, qty, settings.maxHops, settings.feePct, settings.minLiquidityDiv]);
+      suspectPct: settings.suspectPct,
+      feeOf: (id: ItemId) => goldFee(v.metaOf(id)),
+    };
+    return { ...planSelling(v.market, v.values, item, qty, targets, o), direct: directSales(v.market, v.values, item, qty, targets, o) };
+  }, [v, item, qty, settings.maxHops, settings.feePct, settings.minLiquidityDiv, settings.suspectPct]);
 
   const show = (div: number) => <Money v={v} div={div} />;
   const name = (id: ItemId) => nameOf(v.metaOf(id));
@@ -98,15 +101,37 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
               </span>
             </div>
             <div className="card">
-              <small>Best sale</small>
+              <small>Best route</small>
               <b>{best ? show(best.valueDiv) : "-"}</b>
               {best && (
                 <span className="muted">
                   in {name(best.target)} {"\u00b7"} {pct(best.vsMarket)} vs market
                 </span>
               )}
+              {best?.suspect && <SuspectWarn />}
             </div>
             <VolumeCard v={v} item={item} qty={qty} verb="sell" />
+          </div>
+
+          <div className="cards direct">
+            {plan.direct.map(({ target, sale, needs, thin }) => (
+              <div className="card" key={target}>
+                <small>Direct to {name(target).replace(/ Orb$/, "")}</small>
+                {sale ? (
+                  <>
+                    <b>{sale.units.toLocaleString()} {name(target)}</b>
+                    <span>{show(sale.valueDiv)}</span>
+                    <span className={tone(sale.vsMarket)}>{pct(sale.vsMarket)} vs market</span>
+                    <span className="muted">Gold {sale.gold === null ? "?" : sale.gold.toLocaleString()}</span>
+                    {sale.left > 0 && <span className="muted">{sale.left.toLocaleString()} left over</span>}
+                    {sale.suspect && <SuspectWarn />}
+                  </>
+                ) : (
+                  <span className="muted">{needs === null ? "No direct market" : `Needs at least ${needs.toLocaleString()}`}</span>
+                )}
+                {thin && <span className="warn">Thin market</span>}
+              </div>
+            ))}
           </div>
 
           {!best ? (
@@ -124,7 +149,7 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
                   <th className="r">Value</th>
                   <th className="r" title="Against the market value of what you sell">vs market</th>
                   <th className="r" title="Against the best single trade, per unit sold">vs direct</th>
-                  <th className="r" title="Gold fee for this order">Gold</th>
+                  <th className="r" title={GAIN_GOLD_TITLE}>Gold</th>
                 </tr>
               </thead>
               <tbody>
@@ -133,7 +158,7 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
                     <td className="small">
                       {orderText(o.route.path, o.amounts, name)}
                       {o.left > 0 && <div className="muted">{o.left.toLocaleString()} left over</div>}
-                      {o.suspect && <div className="warn">Too good: probably a thin market. Check it in game.</div>}
+                      {o.suspect && <SuspectWarn />}
                     </td>
                     <td className="r">
                       {o.units.toLocaleString()} {name(o.target)}
@@ -141,7 +166,9 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
                     <td className="r">{show(o.valueDiv)}</td>
                     <td className={`r ${tone(o.vsMarket)}`}>{pct(o.vsMarket)}</td>
                     <td className="r">{o.vsDirect === null ? "-" : pct(o.vsDirect)}</td>
-                    <td className="r">{o.gold === null ? "?" : o.gold.toLocaleString()}</td>
+                    <td className="r">
+                      <Gold v={v} cost={{ gold: o.gold, perGold: perTenThousandGold(o.valueDiv - o.spend * itemValue, o.gold) }} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
