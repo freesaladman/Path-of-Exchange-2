@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ItemId } from "../analytics/market";
 import { valueHoldings } from "../analytics/portfolio";
 import type { holdingEdits } from "../holdingEdits";
-import { lookupNames, parseItemText } from "../itemText";
-import { allItems, BASES, metasByName, nameOf } from "../names";
+import { parseItemText } from "../itemText";
+import { allItems, BASES, nameOf } from "../names";
 import { useNativePaste } from "../nativePaste";
 import { valueSeries, type Point } from "../series";
 import type { MarketView } from "../useMarket";
+import type { QuickAdd } from "../useQuickAdd";
 import { Money } from "./Money";
 import { ValueChart, type BaseSeries } from "./Trends";
 
@@ -15,9 +16,13 @@ interface Props {
   league: string;
   holdings: Record<string, number>;
   editHoldings: ReturnType<typeof holdingEdits>;
+  quickAdd: QuickAdd;
+  /** Undefined where the platform can't watch the clipboard. */
+  watchClipboard?: boolean;
+  onWatchClipboard: (on: boolean) => void;
 }
 
-export function Portfolio({ v, league, holdings, editHoldings }: Props) {
+export function Portfolio({ v, league, holdings, editHoldings, quickAdd, watchClipboard, onWatchClipboard }: Props) {
   const [pick, setPick] = useState("");
   const [qty, setQty] = useState("");
   const [history, setHistory] = useState<Point[] | null>(null);
@@ -29,13 +34,7 @@ export function Portfolio({ v, league, holdings, editHoldings }: Props) {
 
   const itemRef = useRef<HTMLInputElement>(null);
   const temporaryTarget = useNativePaste(itemRef);
-  const [lastPaste, setLastPaste] = useState("");
-  const [pasteError, setPasteError] = useState("");
-  const [undo, setUndo] = useState<Record<string, number> | null>(null);
-  const reportError = (error: unknown) => {
-    setUndo(null);
-    setPasteError(`Couldn't save all changes: ${String(error)}`);
-  };
+  const { lastPaste, pasteError, setPasteError, canUndo, importStacks, undoPaste, reportError } = quickAdd;
   const save = (meta: string, n: number) => editHoldings((_, set) => set(meta, n)).then(
     () => { setPasteError(""); return true; },
     (error) => { reportError(error); return false; },
@@ -52,42 +51,11 @@ export function Portfolio({ v, league, holdings, editHoldings }: Props) {
         return; // Preserve ordinary text paste.
       }
       e.preventDefault();
-      void editHoldings(async (next, set) => {
-        const before: Record<string, number> = {};
-        const done: string[] = [];
-        const unknown: string[] = [];
-        for (const stack of stacks) {
-          const name = lookupNames(stack).find((n) => metasByName(n).length) ?? stack.name;
-          const metas = metasByName(name);
-          // Prefer the id that actually trades, if a name maps to several.
-          const meta = metas.find((m) => v.idOf(m) !== undefined) ?? metas[0];
-          if (!meta) {
-            unknown.push(lookupNames(stack)[0]);
-            continue;
-          }
-          if (!(meta in before)) before[meta] = next[meta] ?? 0;
-          const qty = stack.stacked ? stack.qty : (next[meta] ?? 0) + 1;
-          await set(meta, qty);
-          done.push(`${(stack.stacked ? stack.qty : 1).toLocaleString()} ${name}`);
-        }
-        setUndo(Object.keys(before).length ? before : null);
-        setLastPaste(done.join(", "));
-        setPasteError(unknown.length ? `Unknown item: ${unknown.join(", ")}` : "");
-      }).catch(reportError);
+      importStacks(stacks);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [editHoldings, v, temporaryTarget]);
-
-  const undoPaste = () => {
-    if (!undo) return;
-    setUndo(null);
-    void editHoldings(async (_, set) => {
-      for (const [meta, qty] of Object.entries(undo)) await set(meta, qty);
-      setLastPaste("");
-      setPasteError("");
-    }).catch(reportError);
-  };
+  }, [importStacks, setPasteError, temporaryTarget]);
 
   const add = async () => {
     const meta = byName.get(pick.trim().toLowerCase());
@@ -170,12 +138,17 @@ export function Portfolio({ v, league, holdings, editHoldings }: Props) {
       <p className="paste-hint">
         <b>Quick Add:</b> {lastPaste}
         {pasteError && <span className="bad"> {pasteError}</span>}
-        {undo && (
+        {canUndo && (
           <button className="link" onClick={undoPaste}>
             undo
           </button>
         )}
       </p>
+      {watchClipboard !== undefined && (
+        <label className="small">
+          <input type="checkbox" checked={watchClipboard} onChange={(e) => onWatchClipboard(e.target.checked)} /> Add items as I copy them in game. The clipboard is only read while Path of Exile 2 is focused.
+        </label>
+      )}
       <div className="row">
         <input ref={itemRef} list="all-items" placeholder="Item (e.g. Exalted Orb)" value={pick} onChange={(e) => setPick(e.target.value)} />
         <input type="number" min={0} placeholder="Qty" value={qty} onChange={(e) => setQty(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />

@@ -1,4 +1,5 @@
 mod api;
+mod clipboard;
 mod db;
 mod storage;
 mod sync;
@@ -34,6 +35,7 @@ struct Status {
     db_path: String,
     data_dir: String,
     needs_setup: bool,
+    clipboard_watch_supported: bool,
     db_from_env: bool,
     sync: SyncStatus,
     leagues: Vec<LeagueInfo>,
@@ -57,6 +59,7 @@ fn status(state: State<AppState>) -> Res<Status> {
         db_path: loc.db_path.display().to_string(),
         data_dir: loc.db_path.parent().map(|p| p.display().to_string()).unwrap_or_default(),
         needs_setup: loc.needs_setup,
+        clipboard_watch_supported: clipboard::SUPPORTED,
         db_from_env: loc.from_env,
         sync: state.shared.status.lock().unwrap().clone(),
         leagues,
@@ -199,12 +202,15 @@ pub fn run() {
                 generation: AtomicU64::new(0),
             });
             tauri::async_runtime::spawn(sync::run(shared.clone(), app.handle().clone()));
+            let watch = clipboard::Watch::default();
+            clipboard::spawn(app.handle().clone(), watch.0.clone());
+            app.manage(watch);
             app.manage(AppState { shared, location: Mutex::new(location), config_dir });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             status, set_tracked, sync_now, window, series, settings, set_setting, holdings, set_holding, set_data_dir,
-            export_db, inspect_import, import_db, storage_usage
+            export_db, inspect_import, import_db, storage_usage, clipboard::set_clipboard_watch
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

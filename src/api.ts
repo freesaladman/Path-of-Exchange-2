@@ -25,6 +25,7 @@ export interface Status {
   dataDir: string;
   /** No data folder chosen yet (first launch). */
   needsSetup: boolean;
+  clipboardWatchSupported: boolean;
   /** POEX_DB is set, so the folder can't be changed in the app. */
   dbFromEnv: boolean;
   sync: SyncStatus;
@@ -68,5 +69,7 @@ export const api = {
   inspectImport: (path: string) => invoke<ExportInfo>("inspect_import", { path }),
   importDb: (path: string) => invoke<void>("import_db", { path }),
   storageUsage: () => invoke<StorageUsage>("storage_usage"),
+  setClipboardWatch: (on: boolean) => invoke<void>("set_clipboard_watch", { on }),
+  onItemCopied: (cb: (text: string) => void) => listen<string>("game-item-copied", (e) => cb(e.payload)),
   onSync: (cb: (s: SyncStatus) => void) => listen<SyncStatus>("sync-status", (e) => cb(e.payload)),
 };
