@@ -128,9 +128,10 @@ async fn tick(shared: &Shared, app: &AppHandle) -> Result<()> {
     for (id, name, first_ts) in &tracked {
         let first = match first_ts {
             Some(t) => *t,
+            // The real start, not the backfill floor: it is saved for good, and backfill can be raised later.
             None => {
                 update(shared, app, |s| s.phase = format!("finding start of {name}"));
-                let t = find_league_start(&shared.client, name, floor.max(STREAM_START), head).await?;
+                let t = find_league_start(&shared.client, name, STREAM_START, head).await?;
                 shared.db.lock().unwrap().set_first_ts(*id, t)?;
                 t
             }
