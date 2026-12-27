@@ -16,7 +16,7 @@ export interface SellOption {
   valueDiv: number;
   /** valueDiv vs the market value of what was sold: 0 = exactly market, -0.1 = 10% under. */
   vsMarket: number;
-  /** Value per unit sold vs the best single trade's; null if this is a single trade or there is none. */
+  /** Value per unit sold vs the best believable single trade's; null if this is a single trade or there is none. */
   vsDirect: number | null;
   gold: number | null;
   /** So far over market that it's probably a thin, mispriced market. Ranked after everything else. */
@@ -90,7 +90,7 @@ export function planSelling(
   options.sort((a, b) =>
     Number(a.suspect) - Number(b.suspect) || b.valueDiv - a.valueDiv || a.route.edges.length - b.route.edges.length || (a.gold ?? Infinity) - (b.gold ?? Infinity) || 0);
 
-  const direct = Math.max(0, ...options.filter((x) => x.route.edges.length === 1).map((x) => x.valueDiv / x.spend));
+  const direct = Math.max(0, ...options.filter((x) => x.route.edges.length === 1 && !x.suspect).map((x) => x.valueDiv / x.spend));
   if (direct) for (const x of options) if (x.route.edges.length > 1) x.vsDirect = x.valueDiv / x.spend / direct - 1;
 
   let minimum: SellingPlan["minimum"] = null;

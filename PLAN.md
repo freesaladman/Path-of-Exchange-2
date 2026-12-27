@@ -34,7 +34,7 @@ For a pair (A, B) in one hour, each ratio dict `{A: x, B: y}` gives a rate of `y
 
 ## Analytics (TS, `src/analytics`)
 
-- **valuation**: every item's value in the base unit, using the most-liquid path to Divine (a direct pair, or one bridge).
+- **valuation**: every item's value in the base unit: the median of what all its markets say, weighted by hours and units traded. Exalted and Chaos use their direct price against Divine.
 - **arbitrage**: cycles of 3 to 4 hops through liquid edges, where `prod(mid) * (1-fee)^hops > 1`. Each one shows its profit after slippage and its gold cost; a filter keeps only loops that survive a bad case. Loops and buy or sell orders that beat market by more than a set % are flagged as suspect.
 - **flips (spread)**: per pair, the typical swing around its median price, how often it crosses that median, and liquidity in the base unit.
 - **trends**: per-item value series in the base unit, with % change, slope and volatility over the window.

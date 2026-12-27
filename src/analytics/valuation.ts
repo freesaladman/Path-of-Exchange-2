@@ -8,8 +8,8 @@ const REFINE_PASSES = 4;
  * 1. Seed: walk out from the base in hop layers, pricing each item from the pairs into the
  *    layer before it.
  * 2. Refine: re-price every item as the weighted median of what *all* its pairs say, given
- *    the current values of the other side. A pair's weight is hours traded x value traded, so
- *    the deep markets set the price and hundreds of tiny ones can't outvote them.
+ *    the current values of the other side. A pair's weight is hours traded x units of the
+ *    item traded, so the deep markets set the price and hundreds of tiny ones can't outvote them.
  *
  * `anchors` (Exalted, Chaos) keep their direct price against the base: those markets are
  * deep enough to be the price, and the crowd of thinner pairs would only blur them.
@@ -26,16 +26,13 @@ export function valueAll(market: Market, base: ItemId, anchors: ItemId[] = []): 
     const next = new Map<ItemId, number>(fixed);
     for (const [item] of values) {
       if (fixed.has(item)) continue;
-      const mine = values.get(item)!;
       const quotes: { value: number; weight: number }[] = [];
       for (const e of market.out.get(item) ?? []) {
         // e: item -> other at e.mid "other per item", so one item is worth mid x other.
         const other = values.get(e.to);
         if (!other) continue;
-        // Count the smaller side's value: a fat-finger fill (3 essences for 312 divines) is only
-        // worth the few items sold, however much was paid.
-        const value = e.mid * other;
-        quotes.push({ value, weight: Math.max(1, e.hours) * e.volFrom * Math.min(mine, value) });
+        // Weigh by units, not by what was paid: a fat-finger fill (3 essences for 312 divines) is only 3 units.
+        quotes.push({ value: e.mid * other, weight: Math.max(1, e.hours) * e.volFrom });
       }
       next.set(item, quotes.length ? weightedMedian(quotes) : values.get(item)!);
     }

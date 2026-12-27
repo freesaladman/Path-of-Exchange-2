@@ -19,3 +19,9 @@ it("lets one deep market outvote many tiny ones", () => {
   expect(values.get(2)).toBeCloseTo(0.36);
   expect(withoutOutliers(market, values).pairs).toContain(market.pairs[0]);
 });
+
+it("ignores a fat-finger fill even when it is the only direct market", () => {
+  // Item 3 trades all day at 0.3 of item 2 (0.001 div). Once, 3 of them sold for 312 div.
+  const market = buildMarket([pair(1, 2, 300, 1_000_000), pair(3, 2, 0.3, 10_000), pair(3, 1, 104, 3)]);
+  expect(valueAll(market, 1, [2]).get(3)).toBeCloseTo(0.001);
+});
