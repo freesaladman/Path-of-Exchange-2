@@ -111,10 +111,11 @@ pub fn import(db: &mut Db, db_path: &Path, src: &Path, app_version: &str) -> Res
     let dir = backup_dir(db_path);
     std::fs::create_dir_all(&dir)?;
     let stamp = db.timestamp()?;
-    export(db_path, &dir.join(format!("{BACKUP_PREFIX}{stamp}.sqlite")), app_version).context("Couldn't back up the current data, so nothing was imported")?;
+    let backup = dir.join(format!("{BACKUP_PREFIX}{stamp}.sqlite"));
+    export(db_path, &backup, app_version).context("Couldn't back up the current data, so nothing was imported")?;
     db.restore(src)?;
     // Only now: `src` may itself be the oldest backup.
-    prune(&dir);
+    prune(&dir, &backup);
     Ok(())
 }
 
@@ -133,9 +134,12 @@ fn backups(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-fn prune(dir: &Path) {
-    let files = backups(dir);
-    for old in &files[..files.len().saturating_sub(BACKUPS_KEPT)] {
+/// Keeps `newest` and the latest others. Names are local time, which can step backwards, so
+/// the one just written is never judged by its name.
+fn prune(dir: &Path, newest: &Path) {
+    let mut files = backups(dir);
+    files.retain(|f| f != newest);
+    for old in &files[..files.len().saturating_sub(BACKUPS_KEPT - 1)] {
         let _ = std::fs::remove_file(old);
     }
 }
@@ -231,8 +235,10 @@ mod tests {
             std::fs::write(tmp.join(format!("{BACKUP_PREFIX}{i}.sqlite")), "x").unwrap();
         }
         std::fs::write(tmp.join("mine.sqlite"), "x").unwrap();
-        prune(&tmp);
-        assert_eq!(backups(&tmp), (2..5).map(|i| tmp.join(format!("{BACKUP_PREFIX}{i}.sqlite"))).collect::<Vec<_>>());
+        // The one just written survives even though its name sorts oldest.
+        let file = |i| tmp.join(format!("{BACKUP_PREFIX}{i}.sqlite"));
+        prune(&tmp, &file(0));
+        assert_eq!(backups(&tmp), [file(0), file(3), file(4)]);
         assert!(tmp.join("mine.sqlite").exists());
         let _ = std::fs::remove_dir_all(&tmp);
     }

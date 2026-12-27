@@ -168,10 +168,10 @@ fn import_db(app: AppHandle, state: State<AppState>, path: String) -> Res<()> {
     // Location first, then database: the same order as set_data_dir.
     let loc = state.location.lock().unwrap();
     let mut db = state.shared.db.lock().unwrap();
-    transfer::import(&mut db, &loc.db_path, &PathBuf::from(path), &app.package_info().version.to_string())
-        .map_err(|e| format!("{e:#}"))?;
+    let imported = transfer::import(&mut db, &loc.db_path, &PathBuf::from(path), &app.package_info().version.to_string());
+    // Even after a failure, which may have come after the data was already replaced.
     state.shared.database_swapped();
-    Ok(())
+    imported.map_err(|e| format!("{e:#}"))
 }
 
 #[tauri::command(async)]

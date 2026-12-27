@@ -4,9 +4,10 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::Result;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{backup::Backup, params, Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
 
 pub const HOUR: i64 = 3600;
@@ -216,10 +217,14 @@ impl Db {
     /// Overwrites the whole database with the one at `src`. It's one transaction: on
     /// failure the current data is left as it was.
     pub fn restore(&mut self, src: &Path) -> Result<()> {
-        self.conn.restore("main", src, None::<fn(rusqlite::backup::Progress)>)?;
+        // Read-only, so a file that has vanished is an error rather than a new empty database
+        // copied over ours.
+        let from = Connection::open_with_flags(src, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Backup::new(&from, &mut self.conn)?.run_to_completion(1000, Duration::from_millis(50), None)?;
+        // The cached ids belong to the old contents, even if a step below fails.
+        self.item_ids.clear();
         self.conn.execute_batch("DROP TABLE IF EXISTS export_info")?;
         self.conn.execute_batch(SCHEMA)?;
-        self.item_ids.clear();
         self.load_items()
     }
 
