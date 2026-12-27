@@ -120,3 +120,8 @@ tr.clickable:hover td { background: #1f1d27; }
 .banner-warn, .banner-busy { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-radius: 6px; padding: 8px 12px; margin: 0 0 10px; }
 .banner-warn { background: #2a2110; border: 1px solid var(--warn); color: var(--warn); }
 .banner-busy { background: #131f2b; border: 1px solid #5aa6e8; color: #5aa6e8; }
+button.pin { background: none; border-color: transparent; color: var(--muted); padding: 2px 5px; line-height: 1; vertical-align: middle; }
+button.pin:hover { color: var(--gold); border-color: var(--gold); }
+.nowrap { white-space: nowrap; }
+.card button.pin { align-self: flex-end; margin-top: auto; }
+.toast { position: fixed; right: 16px; bottom: 44px; display: flex; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--gold); border-radius: 8px; padding: 8px 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); z-index: 15; }
