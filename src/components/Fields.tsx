@@ -56,7 +56,7 @@ const activityField = (value: number, onChange: (n: number) => void) => (
 const hopsField = (value: number, onChange: (n: number) => void, what: string) => (
   <Num
     label="Max hops"
-    tip={`The most trades in a row the app will chain together, e.g. Chaos → Exalted → Omen → Divine is 3 hops. More hops can find better ${what} but each one adds fees and risk that a price moves while you're mid-way. 3 or 4 is sensible.`}
+    tip={`The most trades in a row the app will chain together, e.g. Chaos → Exalted → Omen → Divine is 3 hops. More hops can find better ${what} but each one adds gold cost, slippage and risk that a price moves while you're mid-way. 3 or 4 is sensible.`}
     hint={`Longest ${what.replace(/s$/, "")} (3-5)`}
     value={value}
     onChange={(n) => onChange(Math.min(5, Math.max(3, n)))}
@@ -151,7 +151,7 @@ export function OverviewSettingsPanel({ s, onChange }: { s: OverviewSettings; on
     <Panel>
       <Num
         label="Min profit (div)"
-        tip="The Best opportunities list hides any loop or flip that would earn you less than this many divines from your own stack (after fees, capped at 10% of the market). Raise it to cut out small stuff; lower it to see everything."
+        tip="The Best opportunities list hides any loop or flip that would earn you less than this many divines from your own stack (after slippage, capped at 10% of the market). Raise it to cut out small stuff; lower it to see everything."
         hint="Hide opportunities that pay less than this"
         value={s.minProfitDiv}
         step={0.1}

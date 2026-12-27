@@ -111,8 +111,9 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
 
           {!best ? (
             <p className="muted">
-              No whole order fits {qty.toLocaleString()} within the rounding limit.
-              {plan.minimum && <> Smallest workable order: {orderText(plan.minimum.route.path, plan.minimum.amounts, name)}</>}
+              {plan.minimum
+                ? `No whole order fits ${qty.toLocaleString()} within the rounding limit. Smallest workable order: ${orderText(plan.minimum.route.path, plan.minimum.amounts, name)}`
+                : "No route to Divine, Exalted or Chaos with these settings."}
             </p>
           ) : (
             <table>
@@ -128,10 +129,11 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
               </thead>
               <tbody>
                 {plan.options.slice(0, 10).map((o) => (
-                  <tr key={o.route.path.join(">")}>
+                  <tr key={o.route.path.join(">")} className={o.suspect ? "suspect" : ""}>
                     <td className="small">
                       {orderText(o.route.path, o.amounts, name)}
                       {o.left > 0 && <div className="muted">{o.left.toLocaleString()} left over</div>}
+                      {o.suspect && <div className="warn">Too good: probably a thin market. Check it in game.</div>}
                     </td>
                     <td className="r">
                       {o.units.toLocaleString()} {name(o.target)}

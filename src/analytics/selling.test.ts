@@ -31,6 +31,18 @@ describe("planSelling", () => {
     expect(options.every((x) => x.target === 1 && x.gold === null)).toBe(true);
   });
 
+  it("ranks routes far over market last", () => {
+    // Thing is worth 0.05 here, so 40 ex pays double: only the direct 0.06 div is believable.
+    const cheap = new Map([...values, [3, 0.05]]);
+    const m = buildMarket([pair(1, 2, 400), pair(3, 1, 0.06), pair(3, 2, 40)]);
+    const { options } = planSelling(m, cheap, 3, 100, [1, 2], o);
+    expect(options[0]).toMatchObject({ target: 1, amounts: [100, 6], suspect: false });
+    const first = options.findIndex((x) => x.suspect);
+    expect(first).toBeGreaterThan(0);
+    expect(options.slice(first).every((x) => x.suspect)).toBe(true);
+    expect(options[first].valueDiv).toBeGreaterThan(options[0].valueDiv);
+  });
+
   it("returns the smallest workable order when nothing fits", () => {
     const { options, minimum } = planSelling(market, values, 3, 5, [1], { ...o, maxHops: 1 });
     expect(options).toHaveLength(0);

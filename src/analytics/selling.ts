@@ -1,3 +1,4 @@
+import { SUSPECT_PROFIT } from "./arbitrage";
 import { orderGold } from "./gold";
 import type { ItemId, Market } from "./market";
 import { purchaseRoute, routeMinimum, routesTo, type Route } from "./portfolio";
@@ -18,10 +19,12 @@ export interface SellOption {
   /** Value per unit sold vs the best single trade's; null if this is a single trade or there is none. */
   vsDirect: number | null;
   gold: number | null;
+  /** So far over market that it's probably a thin, mispriced market. Ranked after everything else. */
+  suspect: boolean;
 }
 
 export interface SellingPlan {
-  /** Every whole order that fits, most valuable first. */
+  /** Every whole order that fits, most valuable first, suspect ones last. */
   options: SellOption[];
   /** The smallest workable order, when nothing fits. */
   minimum: { route: Route; amounts: number[] } | null;
@@ -46,13 +49,14 @@ export function planSelling(
     if (!order || !itemValue) return [];
     const { spend, units, amounts } = order;
     const valueDiv = units * values.get(target)!;
+    const vsMarket = valueDiv / (spend * itemValue) - 1;
     return [{
       target, route, amounts, spend, units, valueDiv, left: qty - spend,
-      vsMarket: valueDiv / (spend * itemValue) - 1, vsDirect: null, gold: orderGold(route.path, amounts, o.feeOf),
+      vsMarket, suspect: vsMarket > SUSPECT_PROFIT, vsDirect: null, gold: orderGold(route.path, amounts, o.feeOf),
     }];
   });
   options.sort((a, b) =>
-    b.valueDiv - a.valueDiv || a.route.edges.length - b.route.edges.length || (a.gold ?? Infinity) - (b.gold ?? Infinity) || 0);
+    Number(a.suspect) - Number(b.suspect) || b.valueDiv - a.valueDiv || a.route.edges.length - b.route.edges.length || (a.gold ?? Infinity) - (b.gold ?? Infinity) || 0);
 
   const direct = Math.max(0, ...options.filter((x) => x.route.edges.length === 1).map((x) => x.valueDiv / x.spend));
   if (direct) for (const x of options) if (x.route.edges.length > 1) x.vsDirect = x.valueDiv / x.spend / direct - 1;

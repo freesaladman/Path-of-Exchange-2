@@ -37,7 +37,7 @@ export function Portfolio({ v, league, holdings, editHoldings }: Props) {
     setPasteError(`Couldn't save all changes: ${String(error)}`);
   };
   const save = (meta: string, n: number) => editHoldings((_, set) => set(meta, n)).then(
-    () => true,
+    () => { setPasteError(""); return true; },
     (error) => { reportError(error); return false; },
   );
 

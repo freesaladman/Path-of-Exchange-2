@@ -25,7 +25,7 @@ A small desktop app for Windows and Mac. It pulls PoE2 currency exchange history
 | Retention | Hourly for 14 days, then rolled into daily rows kept forever (~40 MB hot + ~15 MB per league) |
 | Collection | Only while the app is open. Backfill is newest-first, so the app is useful right away. Gaps self-heal on launch. |
 | Base unit | Divine by default, switchable to Exalted or Chaos |
-| Fees | Configurable % haircut per trade hop |
+| Costs | Configurable % slippage per trade hop. Gold is shown separately: a fixed fee per unit received, bundled in `src/data/gold.json` |
 | Alerts | In-app only, no OS notifications |
 
 ## Rates
@@ -35,8 +35,8 @@ For a pair (A, B) in one hour, each ratio dict `{A: x, B: y}` gives a rate of `y
 ## Analytics (TS, `src/analytics`)
 
 - **valuation**: every item's value in the base unit, using the most-liquid path to Divine (a direct pair, or one bridge).
-- **arbitrage**: cycles of 3 to 4 hops through liquid edges, where `prod(mid) * (1-fee)^hops > 1`. Each one shows a pessimistic/optimistic band plus bottleneck volume.
-- **flips (spread)**: per pair, `hi/lo - 1`, how often it's wide across the window's hours, and liquidity in the base unit.
+- **arbitrage**: cycles of 3 to 4 hops through liquid edges, where `prod(mid) * (1-fee)^hops > 1`. Each one shows its profit after slippage and its gold cost; a filter keeps only loops that survive a bad case.
+- **flips (spread)**: per pair, the typical swing around its median price, how often it crosses that median, and liquidity in the base unit.
 - **trends**: per-item value series in the base unit, with % change, slope and volatility over the window.
 - **portfolio**: holdings x value and the history of total value.
 

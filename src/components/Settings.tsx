@@ -33,8 +33,8 @@ export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props
 
       <h3>In-app alerts</h3>
       <div className="grid">
-        <Num label="Arbitrage at (%)" tip="Pop an in-app alert when a trade loop through your holdings makes at least this much profit after fees." hint="Alert when a loop beats this profit" value={s.alertArbPct} step={0.5} onChange={(alertArbPct) => onChange({ alertArbPct })} />
-        <Num label="Flip at (%)" tip="Pop an in-app alert when a pair you hold swings enough that buying low and selling back high would net at least this much after fees." hint="Alert when a pair's net swing beats this" value={s.alertFlipPct} step={0.5} onChange={(alertFlipPct) => onChange({ alertFlipPct })} />
+        <Num label="Arbitrage at (%)" tip="Pop an in-app alert when a trade loop through your holdings makes at least this much profit after slippage." hint="Alert when a loop beats this profit" value={s.alertArbPct} step={0.5} onChange={(alertArbPct) => onChange({ alertArbPct })} />
+        <Num label="Flip at (%)" tip="Pop an in-app alert when a pair you hold swings enough that buying low and selling back high would net at least this much after slippage." hint="Alert when a pair's net swing beats this" value={s.alertFlipPct} step={0.5} onChange={(alertFlipPct) => onChange({ alertFlipPct })} />
         <Num label="Alert min volume (div)" tip="Only alert if the market behind the opportunity traded at least this many divines in the window, so you don't get pinged about deals too small to matter." hint="...and carries at least this much volume" value={s.alertMinLiquidityDiv} onChange={(alertMinLiquidityDiv) => onChange({ alertMinLiquidityDiv })} />
       </div>
 

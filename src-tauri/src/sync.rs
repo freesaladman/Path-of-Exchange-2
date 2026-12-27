@@ -128,10 +128,9 @@ async fn tick(shared: &Shared, app: &AppHandle) -> Result<()> {
     for (id, name, first_ts) in &tracked {
         let first = match first_ts {
             Some(t) => *t,
-            // The real start, not the backfill floor: it is saved for good, and backfill can be raised later.
             None => {
                 update(shared, app, |s| s.phase = format!("finding start of {name}"));
-                let t = find_league_start(&shared.client, name, STREAM_START, head).await?;
+                let t = find_league_start(&shared.client, name, floor.max(STREAM_START), head).await?;
                 shared.db.lock().unwrap().set_first_ts(*id, t)?;
                 t
             }
@@ -200,13 +199,18 @@ async fn tick(shared: &Shared, app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// Binary-searches the first hour in [lo, hi] where `league` has markets. Assumes the
+/// Binary-searches the first hour up to `hi` where `league` has markets, trying `lo` first. Assumes the
 /// league trades continuously from its start, which holds for any live trade league.
 async fn find_league_start(client: &Client, league: &str, lo: i64, hi: i64) -> Result<i64> {
     let has = |d: &HourDigest| d.markets.iter().any(|m| m.league == league);
     let (mut lo, mut hi) = (lo - lo.rem_euclid(HOUR), hi);
+    // Already trading at the backfill floor: look further back for the real start. It is saved for
+    // good, and backfill can be raised later.
     if has(&client.hour(lo).await?) {
-        return Ok(lo);
+        (lo, hi) = (STREAM_START, lo);
+        if has(&client.hour(lo).await?) {
+            return Ok(lo);
+        }
     }
     while hi - lo > HOUR {
         let mid = lo + ((hi - lo) / HOUR / 2) * HOUR;
