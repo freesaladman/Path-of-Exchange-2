@@ -172,7 +172,7 @@ describe("sourcing", () => {
     expect(source(1, 5).steps).toHaveLength(0);
     expect(source(1, 5).minimum?.amounts).toEqual([32, 5, 10]);
     expect(source(2, 7).options).toHaveLength(0);
-    expect(source(10, 32).steps[0].amounts).toEqual([32, 5, 10]);
+    expect(source(10, 32).steps[0].option.amounts).toEqual([32, 5, 10]);
     expect(source(11, 32).short).toBe(1);
     expect(source(10, 32).options[0].premium).toBeCloseTo(32 / 30 - 1);
   });

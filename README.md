@@ -10,7 +10,7 @@ A small desktop app (Windows and macOS) that tracks the Path of Exile 2 currency
 - **Arbitrage.** Finds 3- and 4-hop trade loops that come back ahead after per-hop slippage. Results are sorted by profit.
 - **Flips.** Finds pairs whose hourly price swings enough to buy low and sell high on the same pair.
 - **Source.** Buy: the cheapest way to get an item with what you hold. Sell: the most valuable way to turn a stack into Divine, Exalted or Chaos, with the gold it costs. Paste item text copied in game to fill it in.
-- **Gold fees.** Arbitrage and flips show the gold the minimum order costs and the profit per 10k gold, with an optional minimum.
+- **Gold fees.** Source shows the gold each route costs. Arbitrage and flips show the gold the minimum order costs and the profit per 10k gold, with an optional minimum.
 - **Trends.** Ranks the biggest movers in the window, with a value chart per item. Drag the divider to resize the list and chart.
 - **Portfolio.** You enter your holdings by hand (PoE2 has no stash API). Paste item text copied in game to add a stack. It shows their value and history.
 - **In-app alerts** when a loop or flip crosses your thresholds.

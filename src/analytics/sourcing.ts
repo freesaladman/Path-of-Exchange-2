@@ -17,11 +17,12 @@ export interface SourceOption {
   spendForWant: number;
   /** Divines that spend is worth. */
   costDivForWant: number;
+  /** Units at each stop of the route, for this order. */
+  amounts: number[];
 }
 
 export interface PlanStep {
   option: SourceOption;
-  amounts: number[];
   /** Target units bought this way. */
   units: number;
   /** Whole units of `from` spent: enough for exactly `units`, never a fraction. */
@@ -81,9 +82,9 @@ export function planSourcing(
         from, route, costPerUnit, costDiv, held,
         premium: targetValue ? costDiv / targetValue - 1 : 0,
         affordable: purchaseRoute(route, o.feePct, held)?.units ?? 0,
-        spendForWant: spend, costDivForWant: spend * value,
+        spendForWant: spend, costDivForWant: spend * value, amounts,
       };
-      best = { option, units, amounts, spend, costDiv: spend * value };
+      best = { option, units, spend, costDiv: spend * value };
     }
     return best;
   }
@@ -112,8 +113,7 @@ export function planSourcing(
   // A partial first purchase can leave a remainder too small for the next source.
   const full = options.find((option) => option.held >= option.spendForWant);
   if (full && (remaining || full.costDivForWant < costDiv - 1e-12)) {
-    const order = purchaseRoute(full.route, o.feePct, full.held, want)!;
-    steps.splice(0, steps.length, { option: full, units: want, amounts: order.amounts, spend: order.spend, costDiv: full.costDivForWant });
+    steps.splice(0, steps.length, { option: full, units: want, spend: full.spendForWant, costDiv: full.costDivForWant });
     remaining = 0;
     costDiv = full.costDivForWant;
   }
