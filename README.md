@@ -14,7 +14,7 @@ A small desktop app (Windows and macOS) that tracks the Path of Exile 2 currency
 - **Gold fees.** Source shows the gold each route costs. Arbitrage and flips show the gold the minimum order costs and the profit per 10k gold, with an optional minimum.
 - **Pinned.** Pin a loop, flip or Source route to freeze it as you saw it, then compare it with prices in the current window.
 - **Trends.** Ranks the biggest movers among the items you hold, with a value chart per item. Drag the divider to resize the list and chart.
-- **Portfolio.** You enter your holdings by hand (PoE2 has no stash API). Paste item text copied in game to add a stack. It shows their value and history.
+- **Portfolio.** You enter your holdings by hand (PoE2 has no stash API). Paste item text copied in game to add a stack, or turn on auto-add so copying in game is enough. It shows their value and history.
 - **In-app alerts** when a loop or flip crosses your thresholds.
 
 The window can be 1h, 6h, 24h or 7d. Each view's thresholds are behind its gear icon. Values are shown in Divine, Exalted and Chaos side by side.

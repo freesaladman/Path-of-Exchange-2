@@ -14,6 +14,8 @@ import { AppUpdater } from "./components/AppUpdater";
 import { Portfolio } from "./components/Portfolio";
 import { Settings } from "./components/Settings";
 import { Source } from "./components/Source";
+import { parseItemText } from "./itemText";
+import { useQuickAdd } from "./useQuickAdd";
 import { Trends } from "./components/Trends";
 import { ago, orderText, pct, when } from "./format";
 import { nameOf, loadStoredNames } from "./names";
@@ -120,6 +122,23 @@ export default function App() {
     }, 60);
   };
   const { view, error, loading } = useMarket(league, effective, holdings);
+
+  const quickAdd = useQuickAdd(editHoldings, view?.idOf);
+  // Listens here rather than on the Portfolio tab, so copies count whichever tab is open.
+  const importCopied = useRef(quickAdd.importStacks);
+  importCopied.current = quickAdd.importStacks;
+  const watching = !!s?.watchClipboard && !!editHoldings;
+  useEffect(() => {
+    if (!watching) return;
+    const un = api.onItemCopied((text) => importCopied.current(parseItemText(text)));
+    void un.then(() => api.setClipboardWatch(true));
+    return () => {
+      void un.then((stop) => {
+        stop();
+        return api.setClipboardWatch(false);
+      });
+    };
+  }, [watching]);
 
   const changePins = (next: (cur: Pin[]) => Pin[]) =>
     setPins((cur) => {
@@ -269,7 +288,7 @@ export default function App() {
         ) : tab === "Source" ? (
           <Source v={view} settings={s.source} onSettings={patchTab("source") as (p: Partial<SourceSettings>) => void} holdings={holdings} />
         ) : editHoldings ? (
-          <Portfolio v={view} league={league!.name} holdings={holdings} editHoldings={editHoldings} />
+          <Portfolio v={view} league={league!.name} holdings={holdings} editHoldings={editHoldings} quickAdd={quickAdd} watchClipboard={status.clipboardWatchSupported ? s.watchClipboard : undefined} onWatchClipboard={(watchClipboard) => update({ watchClipboard })} />
         ) : (
           <p className="muted">{holdingsError ? `Couldn't load holdings: ${holdingsError}` : "Loading holdings…"}</p>
         )}

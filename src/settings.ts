@@ -51,6 +51,8 @@ export interface UiSettings {
   alertArbPct: number;
   alertFlipPct: number;
   alertMinLiquidityDiv: number;
+  /** Add items copied in game without a paste. */
+  watchClipboard: boolean;
 }
 
 export const DEFAULTS: UiSettings = {
@@ -63,6 +65,7 @@ export const DEFAULTS: UiSettings = {
   alertArbPct: 3,
   alertFlipPct: 10,
   alertMinLiquidityDiv: 100,
+  watchClipboard: false,
 };
 
 /** Loads saved settings, carrying the old shared thresholds (one set for every tab) into the per-tab groups. */
@@ -85,6 +88,7 @@ export function parseSettings(raw: string | undefined): UiSettings {
       alertArbPct: p.alertArbPct ?? DEFAULTS.alertArbPct,
       alertFlipPct: p.alertFlipPct ?? DEFAULTS.alertFlipPct,
       alertMinLiquidityDiv: p.alertMinLiquidityDiv ?? DEFAULTS.alertMinLiquidityDiv,
+      watchClipboard: p.watchClipboard ?? DEFAULTS.watchClipboard,
       source: { ...DEFAULTS.source, ...defined({ feePct: old.feePct, maxHops: old.maxHops, minLiquidityDiv: old.minLiquidityDiv }), ...p.source },
       overview: { ...DEFAULTS.overview, ...p.overview },
       arb: { ...DEFAULTS.arb, ...defined(old), ...p.arb },
