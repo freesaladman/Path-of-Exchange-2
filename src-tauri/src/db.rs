@@ -4,13 +4,18 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::Result;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{backup::Backup, params, Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
 
 pub const HOUR: i64 = 3600;
 pub const DAY: i64 = 86_400;
+
+/// Version of the table layout, stamped into exports. Bump it whenever SCHEMA or the meaning
+/// of a stored value changes, so older exports are refused rather than misread.
+pub const DB_FORMAT: i64 = 1;
 
 const SCHEMA: &str = "
 PRAGMA journal_mode = WAL;
@@ -207,6 +212,25 @@ impl Db {
     pub fn copy_to(&self, path: &Path) -> Result<()> {
         self.conn.execute("VACUUM INTO ?1", [path.to_string_lossy()])?;
         Ok(())
+    }
+
+    /// Overwrites the whole database with the one at `src`. It's one transaction: on
+    /// failure the current data is left as it was.
+    pub fn restore(&mut self, src: &Path) -> Result<()> {
+        // Read-only, so a file that has vanished is an error rather than a new empty database
+        // copied over ours.
+        let from = Connection::open_with_flags(src, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        Backup::new(&from, &mut self.conn)?.run_to_completion(1000, Duration::from_millis(50), None)?;
+        // The cached ids belong to the old contents, even if a step below fails.
+        self.item_ids.clear();
+        self.conn.execute_batch("DROP TABLE IF EXISTS export_info")?;
+        self.conn.execute_batch(SCHEMA)?;
+        self.load_items()
+    }
+
+    /// Local time, for file names that sort by age.
+    pub fn timestamp(&self) -> Result<String> {
+        Ok(self.conn.query_row("SELECT strftime('%Y-%m-%d_%H-%M-%f', 'now', 'localtime')", [], |r| r.get(0))?)
     }
 
     pub fn item_id(&mut self, meta: &str) -> Result<i64> {

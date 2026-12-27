@@ -2,7 +2,8 @@
 //! then picks up each new hour as GGG publishes it, and rolls old hours into daily bars.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
@@ -33,6 +34,25 @@ pub struct Shared {
     pub status: Mutex<SyncStatus>,
     pub wake: Notify,
     pub client: Client,
+    /// Bumped when the database is swapped out (import or move). A sync run belongs to the
+    /// database it started on; its league ids mean nothing in another.
+    pub generation: AtomicU64,
+}
+
+impl Shared {
+    /// The database, unless it has been swapped since `generation` was read.
+    fn db_for(&self, generation: u64) -> Option<MutexGuard<'_, Db>> {
+        let db = self.db.lock().unwrap();
+        (self.generation.load(Ordering::SeqCst) == generation).then_some(db)
+    }
+
+    /// Call while holding the database lock, after swapping its contents. Ends the running
+    /// sync before it writes anything more and starts a fresh one.
+    pub fn database_swapped(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.status.lock().unwrap().latest_ts = None;
+        self.wake.notify_one();
+    }
 }
 
 pub fn now() -> i64 {
@@ -97,13 +117,16 @@ fn update(shared: &Shared, app: &AppHandle, f: impl FnOnce(&mut SyncStatus)) {
 
 async fn tick(shared: &Shared, app: &AppHandle) -> Result<()> {
     let head = head_hour(now());
+    let generation = shared.generation.load(Ordering::SeqCst);
 
-    let mut tracked = shared.db.lock().unwrap().tracked()?;
+    let Some(mut tracked) = shared.db_for(generation).map(|db| db.tracked()).transpose()? else {
+        return Ok(());
+    };
     if tracked.is_empty() {
         update(shared, app, |s| s.phase = "discovering".into());
         let digest = shared.client.hour(head).await?;
         let counts = league_counts(&digest);
-        let db = shared.db.lock().unwrap();
+        let Some(db) = shared.db_for(generation) else { return Ok(()) };
         for (name, c) in &counts {
             db.upsert_league(name, *c)?;
         }
@@ -113,11 +136,10 @@ async fn tick(shared: &Shared, app: &AppHandle) -> Result<()> {
         tracked = db.tracked()?;
     }
 
-    let backfill_days = shared
-        .db
-        .lock()
-        .unwrap()
-        .settings()?
+    let Some(settings) = shared.db_for(generation).map(|db| db.settings()).transpose()? else {
+        return Ok(());
+    };
+    let backfill_days = settings
         .get("backfillDays")
         .and_then(|v| v.parse::<i64>().ok())
         .unwrap_or(DEFAULT_BACKFILL_DAYS);
@@ -131,11 +153,14 @@ async fn tick(shared: &Shared, app: &AppHandle) -> Result<()> {
             None => {
                 update(shared, app, |s| s.phase = format!("finding start of {name}"));
                 let t = find_league_start(&shared.client, name, floor.max(STREAM_START), head).await?;
-                shared.db.lock().unwrap().set_first_ts(*id, t)?;
+                let Some(db) = shared.db_for(generation) else { return Ok(()) };
+                db.set_first_ts(*id, t)?;
                 t
             }
         };
-        let have = shared.db.lock().unwrap().fetched_hours(*id)?;
+        let Some(have) = shared.db_for(generation).map(|db| db.fetched_hours(*id)).transpose()? else {
+            return Ok(());
+        };
         let mut ts = first.max(floor);
         ts -= ts.rem_euclid(HOUR);
         while ts <= head {
@@ -171,7 +196,7 @@ async fn tick(shared: &Shared, app: &AppHandle) -> Result<()> {
             if digest.next_change_id <= ts {
                 continue; // Not published yet; try again next tick.
             }
-            let mut db = shared.db.lock().unwrap();
+            let Some(mut db) = shared.db_for(generation) else { return Ok(()) };
             if ts == head {
                 for (name, c) in league_counts(&digest) {
                     db.upsert_league(&name, c)?;
@@ -194,7 +219,9 @@ async fn tick(shared: &Shared, app: &AppHandle) -> Result<()> {
         });
     }
 
-    shared.db.lock().unwrap().rollup(head - HOURLY_RETENTION_DAYS * DAY)?;
+    let Some(mut db) = shared.db_for(generation) else { return Ok(()) };
+    db.rollup(head - HOURLY_RETENTION_DAYS * DAY)?;
+    drop(db);
     update(shared, app, |s| s.latest_ts = Some(head));
     Ok(())
 }

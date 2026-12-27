@@ -31,6 +31,19 @@ export interface Status {
   leagues: LeagueInfo[];
 }
 
+export interface ExportInfo {
+  appVersion: string;
+  exportedAt: number;
+}
+
+export interface StorageUsage {
+  databaseBytes: number;
+  backupBytes: number;
+  backupCount: number;
+  backupDir: string;
+  backupsKept: number;
+}
+
 export interface WindowData {
   items: Record<string, string>; // id -> metadata path
   rows: PairRow[];
@@ -51,5 +64,9 @@ export const api = {
   holdings: () => invoke<Record<string, number>>("holdings"),
   setHolding: (meta: string, qty: number) => invoke<void>("set_holding", { meta, qty }),
   setDataDir: (dir: string) => invoke<string>("set_data_dir", { dir }),
+  exportDb: (dest: string) => invoke<void>("export_db", { dest }),
+  inspectImport: (path: string) => invoke<ExportInfo>("inspect_import", { path }),
+  importDb: (path: string) => invoke<void>("import_db", { path }),
+  storageUsage: () => invoke<StorageUsage>("storage_usage"),
   onSync: (cb: (s: SyncStatus) => void) => listen<SyncStatus>("sync-status", (e) => cb(e.payload)),
 };

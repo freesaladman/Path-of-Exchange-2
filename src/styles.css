@@ -125,3 +125,4 @@ button.pin:hover { color: var(--gold); border-color: var(--gold); }
 .nowrap { white-space: nowrap; }
 .card button.pin { align-self: flex-end; margin-top: auto; }
 .toast { position: fixed; right: 16px; bottom: 44px; display: flex; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--gold); border-radius: 8px; padding: 8px 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); z-index: 15; }
+.usage { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }

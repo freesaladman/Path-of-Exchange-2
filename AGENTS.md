@@ -34,6 +34,7 @@ To run against a copy of the data, set `POEX_DB` to the copied database file.
 - Gold is charged per unit received, on every hop. Unknown fees show "?".
 - Slippage and gold are separate: slippage is a % haircut on rates, gold is a fee.
 - Never automate trading in the game.
+- Changing the database tables, or what a stored value means, needs a `DB_FORMAT` bump in `src-tauri/src/db.rs`.
 - This repo is public: no personal details or local paths.
 
 ## Releasing

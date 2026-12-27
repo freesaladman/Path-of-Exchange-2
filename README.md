@@ -25,6 +25,10 @@ The window can be 1h, 6h, 24h or 7d. Each view's thresholds are behind its gear 
 - Hourly bars are kept for 14 days, then rolled into daily bars. One league is roughly 3 MB/day of hourly data.
 - The app never trades for you. Automating the game breaks GGG's rules, so every result is a lead for you to check and place by hand.
 
+## Moving data between machines
+
+**Settings → Export** saves everything (price history, holdings, pins and settings) to one file you choose. **Import** on the other machine replaces its data with that file, after backing up what was there to `backups/` in the data folder (the newest 3 are kept; import one to undo). A file from a version with a different data format is refused.
+
 ## Running
 
 Prerequisites: Node 20+, Rust (stable), and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS.
