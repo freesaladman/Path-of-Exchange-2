@@ -35,8 +35,11 @@ export function useQuickAdd(editHoldings: ReturnType<typeof holdingEdits> | unde
         await set(meta, qty);
         done.push(`${(stack.stacked ? stack.qty : 1).toLocaleString()} ${name}`);
       }
-      setUndo(Object.keys(before).length ? before : null);
-      setLastPaste(done.join(", "));
+      // An unrecognised copy (a piece of gear) leaves the last add undoable.
+      if (done.length) {
+        setUndo(before);
+        setLastPaste(done.join(", "));
+      }
       setPasteError(unknown.length ? `Unknown item: ${unknown.join(", ")}` : "");
     }).catch(reportError);
   };

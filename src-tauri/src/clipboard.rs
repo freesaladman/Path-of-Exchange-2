@@ -21,9 +21,31 @@ fn change_count() -> i64 {
 #[cfg(windows)]
 fn game_focused() -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+    let window = unsafe { GetForegroundWindow() };
     let mut title = [0u16; 64];
-    let len = unsafe { GetWindowTextW(GetForegroundWindow(), title.as_mut_ptr(), title.len() as i32) };
-    String::from_utf16_lossy(&title[..len.max(0) as usize]) == GAME
+    let len = unsafe { GetWindowTextW(window, title.as_mut_ptr(), title.len() as i32) };
+    String::from_utf16_lossy(&title[..len.max(0) as usize]) == GAME && game_process(window)
+}
+
+/// An Explorer window on the game's folder has the same title, so check the program too.
+#[cfg(windows)]
+fn game_process(window: windows_sys::Win32::Foundation::HWND) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(window, &mut pid) };
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        return false;
+    }
+    let mut path = [0u16; 1024];
+    let mut len = path.len() as u32;
+    let ok = unsafe { QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len) };
+    unsafe { CloseHandle(process) };
+    let path = String::from_utf16_lossy(&path[..len as usize]);
+    // PathOfExile.exe, PathOfExileSteam.exe and their variants.
+    ok != 0 && path.rsplit('\\').next().is_some_and(|exe| exe.to_ascii_lowercase().starts_with("pathofexile"))
 }
 
 #[cfg(target_os = "macos")]
