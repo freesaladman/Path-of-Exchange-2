@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { ArbSettings, FlipSettings, OverviewSettings, SourceSettings } from "../settings";
 
 /** A "?" badge that shows a plain-English explanation on hover. */
@@ -23,9 +24,9 @@ export function Num({ label, hint, tip, value, step, onChange }: { label: string
 
 const feeField = (value: number, onChange: (n: number) => void, what: string) => (
   <Num
-    label="Fee per hop (%)"
-    tip={`Every trade on the exchange costs a little: the gold fee, plus usually a slightly worse rate than the average. This knocks that % off each trade in ${what}. Example: at 0.5%, a 3-trade loop must make more than ~1.5% just to break even. Raise it to only see results that clear a bigger safety margin.`}
-    hint="Haircut per trade for gold fees and slippage"
+    label="Slippage per hop (%)"
+    tip={`Trades often fill at a slightly worse rate than the average. This knocks that % off each trade in ${what}. Example: at 0.5%, a 3-trade loop must make more than ~1.5% just to break even. Raise it to only see results that clear a bigger safety margin.`}
+    hint="Haircut per trade for slippage"
     value={value}
     step={0.1}
     onChange={onChange}
@@ -42,6 +43,16 @@ const volumeField = (value: number, onChange: (n: number) => void) => (
   />
 );
 
+const suspectField = (value: number, onChange: (n: number) => void) => (
+  <Num
+    label="Suspect above (%)"
+    tip="A result that beats market value by more than this is almost always a thin or mispriced market, so it's flagged and ranked behind the believable ones. 0 never flags."
+    hint="0 = never flag"
+    value={value}
+    onChange={(n) => onChange(Math.max(0, n))}
+  />
+);
+
 const activityField = (value: number, onChange: (n: number) => void) => (
   <Num
     label="Min activity (%)"
@@ -55,20 +66,54 @@ const activityField = (value: number, onChange: (n: number) => void) => (
 const hopsField = (value: number, onChange: (n: number) => void, what: string) => (
   <Num
     label="Max hops"
-    tip={`The most trades in a row the app will chain together, e.g. Chaos → Exalted → Omen → Divine is 3 hops. More hops can find better ${what} but each one adds fees and risk that a price moves while you're mid-way. 3 or 4 is sensible.`}
+    tip={`The most trades in a row the app will chain together, e.g. Chaos → Exalted → Omen → Divine is 3 hops. More hops can find better ${what} but each one adds gold cost, slippage and risk that a price moves while you're mid-way. 3 or 4 is sensible.`}
     hint={`Longest ${what.replace(/s$/, "")} (3-5)`}
     value={value}
     onChange={(n) => onChange(Math.min(5, Math.max(3, n)))}
   />
 );
 
-/** A collapsible block of thresholds that belongs to one tab. */
+const perGoldField = (value: number, onChange: (n: number) => void) => (
+  <Num
+    label="Min profit per 10k gold (ex)"
+    tip="Every exchange trade costs gold. This hides results whose minimum order earns less than this many Exalted per 10k gold spent, and any with an unknown gold fee. 0 turns the filter off."
+    hint="0 = no filter"
+    value={value}
+    step={0.1}
+    onChange={(n) => onChange(Math.max(0, n))}
+  />
+);
+
+/** A view's thresholds, behind a gear button. The popover floats so the page doesn't move. */
 function Panel({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation(); // Don't also clear the view's search box.
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
   return (
-    <details className="settings tab-settings">
-      <summary>Settings</summary>
-      <div className="grid">{children}</div>
-    </details>
+    <div className="gear" ref={ref}>
+      <button aria-label="Settings" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <circle cx="12" cy="12" r="7" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" />
+        </svg>
+      </button>
+      {open && <div className="popover">{children}</div>}
+    </div>
   );
 }
 
@@ -78,6 +123,7 @@ export function SourceSettingsPanel({ s, onChange }: { s: SourceSettings; onChan
       {feeField(s.feePct, (feePct) => onChange({ feePct }), "a route")}
       {hopsField(s.maxHops, (maxHops) => onChange({ maxHops }), "routes")}
       {volumeField(s.minLiquidityDiv, (minLiquidityDiv) => onChange({ minLiquidityDiv }))}
+      {suspectField(s.suspectPct, (suspectPct) => onChange({ suspectPct }))}
     </Panel>
   );
 }
@@ -88,6 +134,8 @@ export function ArbSettingsPanel({ s, onChange }: { s: ArbSettings; onChange: (p
       {feeField(s.feePct, (feePct) => onChange({ feePct }), "a loop")}
       {volumeField(s.minLiquidityDiv, (minLiquidityDiv) => onChange({ minLiquidityDiv }))}
       {activityField(s.minActivity, (minActivity) => onChange({ minActivity }))}
+      {perGoldField(s.minPerGoldEx, (minPerGoldEx) => onChange({ minPerGoldEx }))}
+      {suspectField(s.suspectPct, (suspectPct) => onChange({ suspectPct }))}
     </Panel>
   );
 }
@@ -105,6 +153,7 @@ export function FlipSettingsPanel({ s, onChange }: { s: FlipSettings; onChange: 
         value={s.minCrossings}
         onChange={(n) => onChange({ minCrossings: Math.max(1, Math.round(n)) })}
       />
+      {perGoldField(s.minPerGoldEx, (minPerGoldEx) => onChange({ minPerGoldEx }))}
     </Panel>
   );
 }
@@ -114,7 +163,7 @@ export function OverviewSettingsPanel({ s, onChange }: { s: OverviewSettings; on
     <Panel>
       <Num
         label="Min profit (div)"
-        tip="The Best opportunities list hides any loop or flip that would earn you less than this many divines from your own stack (after fees, capped at 10% of the market). Raise it to cut out small stuff; lower it to see everything."
+        tip="The Best opportunities list hides any loop or flip that would earn you less than this many divines from your own stack (after slippage, capped at 10% of the market). Raise it to cut out small stuff; lower it to see everything."
         hint="Hide opportunities that pay less than this"
         value={s.minProfitDiv}
         step={0.1}

@@ -13,14 +13,14 @@ function requiredSpend(rates: number[], units: number): number {
   return rates.reduceRight((n, rate) => ceil(n / rate), units);
 }
 
-function minimumOrder(rates: number[], cap: number, roundTrip: boolean) {
+function minimumOrder(rates: number[], cap: number, roundTrip: boolean, maxLoss = MAX_ROUNDING_LOSS) {
   const rate = rates.reduce((n, r) => n * r, 1);
   if (!(rate > (roundTrip ? 1 : 0)) || !Number.isFinite(rate) || rates.some((r) => !(r > 0))) return null;
   let spend = Math.max(roundTrip ? ceil(1 / (rate - 1)) : 1, requiredSpend(rates, 1));
   while (spend <= cap && Number.isSafeInteger(spend)) {
     const amounts = amountsFor(rates, spend);
     const end = amounts[amounts.length - 1];
-    const required = Math.max(roundTrip ? spend + 1 : 1, ceil(spend * rate * (1 - MAX_ROUNDING_LOSS)));
+    const required = Math.max(roundTrip ? spend + 1 : 1, ceil(spend * rate * (1 - maxLoss)));
     if (end >= required) return { amounts, spend, end };
     // The required return only grows. Skip spends that cannot reach it.
     spend = Math.max(spend + 1, requiredSpend(rates, required));
@@ -36,15 +36,15 @@ export function minimumRoundTrip(rates: number[], cap: number, value: number) {
   return { ...order, orders, net: (end - spend) / spend, gainDiv: orders * (end - spend) * value };
 }
 
-export function minimumPurchase(rates: number[]) {
-  return minimumOrder(rates, Infinity, false);
+export function minimumPurchase(rates: number[], maxLoss?: number) {
+  return minimumOrder(rates, Infinity, false, maxLoss);
 }
 
 // Largest efficient purchase within both limits. Leave unused input in the stash.
-export function wholePurchase(rates: number[], held: number, want = Infinity) {
+export function wholePurchase(rates: number[], held: number, want = Infinity, maxLoss = MAX_ROUNDING_LOSS) {
   const rate = rates.reduce((n, r) => n * r, 1);
   if (!(rate > 0) || rates.some((r) => !(r > 0))) return null;
-  const minRate = rate * (1 - MAX_ROUNDING_LOSS);
+  const minRate = rate * (1 - maxLoss);
   let cap = Math.min(Math.floor(held), floor(want / minRate));
   while (cap > 0 && Number.isSafeInteger(cap)) {
     const outputs = amountsFor(rates, cap);

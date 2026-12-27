@@ -3,9 +3,10 @@ import { findCycles } from "./arbitrage";
 import { findFlips } from "./flips";
 import { minimumPurchase, minimumRoundTrip, wholePurchase } from "./orders";
 import { buildMarket, withoutOutliers, type Pair } from "./market";
-import { bestConversion, bestRoute, valueHoldings } from "./portfolio";
+import { purchaseRoute, routesTo, valueHoldings } from "./portfolio";
 import { marketFlip, planFlip, planLoop } from "./reach";
 import { planSourcing } from "./sourcing";
+import { parseSettings } from "../settings";
 import { rankTrends, seriesStats } from "./trends";
 import { valueAll } from "./valuation";
 
@@ -44,7 +45,7 @@ describe("valuation", () => {
 });
 
 describe("arbitrage", () => {
-  const opts = { maxHops: 4, feePct: 0, minLiquidity: 0, minHours: 1, minProfit: 0.01, limit: 10 };
+  const opts = { maxHops: 4, feePct: 0, minLiquidity: 0, minHours: 1, minProfit: 0.01, limit: 10, suspectPct: 30 };
 
   it("finds the mispriced loop and reports it once", () => {
     const cycles = findCycles(market, values, opts);
@@ -64,6 +65,13 @@ describe("arbitrage", () => {
     expect(findCycles(market, values, { ...opts, touches: new Set([99]) })).toHaveLength(0);
   });
 
+  it("flags loops above the suspect cutoff, never at 0", () => {
+    const flags = (suspectPct: number) => findCycles(market, values, { ...opts, suspectPct }).map((c) => c.suspect);
+    expect(flags(20)).toContain(true);
+    expect(flags(30)).not.toContain(true);
+    expect(flags(0)).not.toContain(true);
+  });
+
   it("ignores a consistent market", () => {
     const fair = buildMarket([pair(D, E, 400), pair(D, C, 25), pair(C, E, 16)]);
     expect(findCycles(fair, valueAll(fair, D), opts)).toHaveLength(0);
@@ -73,7 +81,7 @@ describe("arbitrage", () => {
 describe("flips", () => {
   it("ranks by net hourly swing times liquidity and drops fee-negative pairs", () => {
     const ps = [pair(D, E, 400, 1000, 0.025), pair(D, C, 25, 1000, 0.001)];
-    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0.5, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
+    const flips = findFlips(ps, valueAll(buildMarket(ps), D), { feePct: 0.5, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
     expect(flips).toHaveLength(1);
     expect(flips[0].pair.b).toBe(E);
     expect(flips[0].net).toBeCloseTo(Math.exp(0.05) * 0.995 ** 2 - 1, 6);
@@ -85,7 +93,7 @@ describe("flips need real oscillation", () => {
     const blip = { ...pair(D, E, 400, 1000, 0.05), crossings: 1 };
     const real = pair(D, C, 25, 1000, 0.05);
     const ps = [blip, real];
-    const flips = findFlips(ps, valueAll(buildMarket(ps), D), 10, { feePct: 0, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
+    const flips = findFlips(ps, valueAll(buildMarket(ps), D), { feePct: 0, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
     expect(flips.map((f) => f.pair.b)).toEqual([C]);
   });
 });
@@ -112,16 +120,20 @@ describe("whole orders", () => {
 describe("portfolio", () => {
   it("finds a better multi-hop route than the direct pair", () => {
     // Direct Thing->Chaos gives 2; via Exalted gives 40/16 = 2.5
-    const r = bestRoute(market, values, T, C, { maxHops: 3, feePct: 0, minLiquidity: 0 })!;
+    const [r] = routesTo(market, values, T, C, { maxHops: 3, feePct: 0, minLiquidity: 0 });
     expect(r.path).toEqual([T, E, C]);
     expect(r.rate).toBeCloseTo(2.5);
   });
 
   it("uses direct when a nominally better route loses its advantage to rounding", () => {
     const opts = { maxHops: 3, feePct: 0, minLiquidity: 0 };
-    expect(bestConversion(market, values, T, C, opts, 1)?.amounts).toEqual([1, 2]);
-    expect(bestConversion(market, values, T, C, opts, 2)?.amounts).toEqual([2, 80, 5]);
-    expect(bestConversion(market, values, E, D, opts, 5)).toBeNull();
+    const most = (from: number, to: number, held: number) =>
+      routesTo(market, values, from, to, opts)
+        .flatMap((r) => purchaseRoute(r, opts.feePct, held) ?? [])
+        .sort((a, b) => b.units - a.units || a.spend - b.spend)[0];
+    expect(most(T, C, 1)?.amounts).toEqual([1, 2]);
+    expect(most(T, C, 2)?.amounts).toEqual([2, 80, 5]);
+    expect(most(E, D, 5)).toBeUndefined();
   });
 
   it("values holdings and skips unknown items", () => {
@@ -129,6 +141,23 @@ describe("portfolio", () => {
     const v = valueHoldings({ div: 2, chaos: 50, mystery: 9 }, (m) => ids[m], values);
     expect(v.total).toBeCloseTo(4);
     expect(v.rows.find((r) => r.meta === "mystery")!.total).toBe(0);
+  });
+});
+
+describe("parseSettings", () => {
+  const load = (window: unknown) => parseSettings(JSON.stringify({ window })).window;
+
+  it("keeps a supported window", () => {
+    for (const w of ["1h", "6h", "24h", "7d"]) expect(load(w)).toBe(w);
+  });
+
+  it("loads old settings with a 30% suspect cutoff", () => {
+    const s = parseSettings(JSON.stringify({ source: { feePct: 1 }, arb: { feePct: 1 } }));
+    expect([s.source.suspectPct, s.arb.suspectPct]).toEqual([30, 30]);
+  });
+
+  it("loads removed or unknown windows as 24h", () => {
+    for (const w of ["30d", "league", "2y", "toString", 7, null, undefined]) expect(load(w)).toBe("24h");
   });
 });
 
@@ -146,7 +175,7 @@ describe("trends", () => {
 });
 
 describe("sourcing", () => {
-  const o = { maxHops: 3, feePct: 0, minLiquidity: 0, alsoQuote: [D] };
+  const o = { maxHops: 3, feePct: 0, minLiquidity: 0, suspectPct: 30, alsoQuote: [D] };
 
   it("rejects fractional intermediate purchases and quotes only efficient batches", () => {
     const m = buildMarket([pair(C, E, 0.157), pair(E, T, 2)]);
@@ -155,7 +184,7 @@ describe("sourcing", () => {
     expect(source(1, 5).steps).toHaveLength(0);
     expect(source(1, 5).minimum?.amounts).toEqual([32, 5, 10]);
     expect(source(2, 7).options).toHaveLength(0);
-    expect(source(10, 32).steps[0].amounts).toEqual([32, 5, 10]);
+    expect(source(10, 32).steps[0].option.amounts).toEqual([32, 5, 10]);
     expect(source(11, 32).short).toBe(1);
     expect(source(10, 32).options[0].premium).toBeCloseTo(32 / 30 - 1);
   });
@@ -182,6 +211,29 @@ describe("sourcing", () => {
     expect(plan.steps.reduce((n, s) => n + s.units, 0)).toBe(3);
   });
 
+  // A Divine is worth 1; Chaos buys it at 0.609 div (+64%), Exalted at exactly market.
+  const dumped = buildMarket([pair(C, D, 1 / 0.609), pair(E, D, 1)]);
+  const flat = new Map([[D, 1], [C, 1], [E, 1]]);
+  const divines = (want: number, c: number, e: number, suspectPct = 30) =>
+    planSourcing(dumped, flat, D, want, new Map([[C, c], [E, e]]), { ...o, maxHops: 1, suspectPct, alsoQuote: [] });
+
+  it("uses a suspect price only when nothing believable is available", () => {
+    const plan = divines(100, 1000, 1000);
+    expect(plan.options.map((x) => [x.from, x.suspect])).toEqual([[E, false], [C, true]]);
+    expect(plan.steps.map((s) => s.option.from)).toEqual([E]);
+    expect(divines(100, 1000, 36).steps[0].option).toMatchObject({ from: E, suspect: false });
+    expect(divines(100, 1000, 0).steps[0].option).toMatchObject({ from: C, suspect: true });
+    expect(divines(100, 1000, 1000, 0).steps[0].option).toMatchObject({ from: C, suspect: false });
+  });
+
+  it("never swaps a believable plan for a cheaper suspect one", () => {
+    // Two believable sources cover it together; Chaos alone would be cheaper but suspect.
+    const m = buildMarket([pair(C, D, 1 / 0.609), pair(E, D, 1), pair(T, D, 1)]);
+    const plan = planSourcing(m, new Map([...flat, [T, 1]]), D, 100, new Map([[C, 1000], [E, 50], [T, 50]]), { ...o, maxHops: 1, alsoQuote: [] });
+    expect(plan.covered).toBe(100);
+    expect(plan.steps.map((s) => s.option.from).sort()).toEqual([E, T]);
+  });
+
   it("reports what holdings can't cover and still quotes unheld currencies", () => {
     const plan = planSourcing(market, values, T, 100, new Map([[C, 4]]), o);
     expect(plan.short).toBeCloseTo(98);
@@ -190,7 +242,7 @@ describe("sourcing", () => {
 });
 
 describe("reach", () => {
-  const opts = { maxHops: 4, feePct: 0, minLiquidity: 0, minHours: 1, minProfit: 0.01, limit: 10 };
+  const opts = { maxHops: 4, feePct: 0, minLiquidity: 0, minHours: 1, minProfit: 0.01, limit: 10, suspectPct: 30 };
   const loop = () => findCycles(market, values, opts).find((c) => c.path.includes(T) && c.path.length === 4)!;
 
   it("rotates a loop to start on what you hold and sizes it to your stack", () => {
@@ -221,7 +273,7 @@ describe("reach", () => {
   it("only offers a flip your stack can actually make", () => {
     const ps = [pair(D, E, 400, 1000, 0.025)];
     const v2 = valueAll(buildMarket(ps), D);
-    const [f] = findFlips(ps, v2, 10, { feePct: 0, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
+    const [f] = findFlips(ps, v2, { feePct: 0, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10 });
     expect(planFlip(f, new Map([[E, 100]]), v2)).toBeNull(); // 100 ex can't buy 1 div
     const p = planFlip(f, new Map([[E, 800]]), v2)!;
     expect(p.side).toBe(E);
@@ -231,7 +283,7 @@ describe("reach", () => {
 
   it("rejects profitable orders that lose more than 1% of the return to rounding", () => {
     const prices = new Map([[C, 1], [T, 0.5]]);
-    const [f] = findFlips([pair(C, T, 2 / Math.sqrt(1.14), 1000, Math.log(1.14) / 2)], prices, 10, {
+    const [f] = findFlips([pair(C, T, 2 / Math.sqrt(1.14), 1000, Math.log(1.14) / 2)], prices, {
       feePct: 0, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10,
     });
     // 8 -> 16 -> 9 leaves too much of the expected 9.12 on the table.
@@ -242,7 +294,7 @@ describe("reach", () => {
   it("vets whole Chance and Annulment orders at both fee-adjusted limits", () => {
     const mid = 0.157 / 1.02;
     const prices = new Map([[C, 1], [T, 1 / mid]]);
-    const [f] = findFlips([pair(C, T, mid, 10000, Math.log(1.02 / 0.995))], prices, 10, {
+    const [f] = findFlips([pair(C, T, mid, 10000, Math.log(1.02 / 0.995))], prices, {
       feePct: 0.5, minLiquidity: 0, minHours: 1, minCrossings: 4, limit: 10,
     });
     expect(planFlip(f, new Map([[C, 5]]), prices)).toBeNull();

@@ -14,7 +14,7 @@ use crate::api::{Client, HourDigest, STREAM_START};
 use crate::db::{Db, DAY, HOUR};
 
 const HOURLY_RETENTION_DAYS: i64 = 14;
-const DEFAULT_BACKFILL_DAYS: i64 = 120;
+const DEFAULT_BACKFILL_DAYS: i64 = 14;
 const PUBLISH_DELAY_SECS: i64 = 6 * 60;
 const PARALLEL_FETCHES: usize = 4;
 
@@ -199,13 +199,18 @@ async fn tick(shared: &Shared, app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// Binary-searches the first hour in [lo, hi] where `league` has markets. Assumes the
+/// Binary-searches the first hour up to `hi` where `league` has markets, trying `lo` first. Assumes the
 /// league trades continuously from its start, which holds for any live trade league.
 async fn find_league_start(client: &Client, league: &str, lo: i64, hi: i64) -> Result<i64> {
     let has = |d: &HourDigest| d.markets.iter().any(|m| m.league == league);
     let (mut lo, mut hi) = (lo - lo.rem_euclid(HOUR), hi);
+    // Already trading at the backfill floor: look further back for the real start. It is saved for
+    // good, and backfill can be raised later.
     if has(&client.hour(lo).await?) {
-        return Ok(lo);
+        (lo, hi) = (STREAM_START, lo);
+        if has(&client.hour(lo).await?) {
+            return Ok(lo);
+        }
     }
     while hi - lo > HOUR {
         let mid = lo + ((hi - lo) / HOUR / 2) * HOUR;
