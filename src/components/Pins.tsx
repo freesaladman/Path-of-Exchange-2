@@ -25,7 +25,7 @@ export function Pins({ v, pins, window, onRemove }: Props) {
   return (
     <section>
       <p className="muted small">
-        Each pin is frozen as you saw it. "Now" reprices it with <b>{window}</b> prices; change the window at the top to compare against another. Green means better for you than when you pinned it.
+        Each pin is frozen as you saw it. "Now" reprices it with <b>{window}</b> prices; change the window at the top to compare against another. Green means better for you than when you pinned it; a flip's hops compare the current price with your limits instead.
       </p>
       <table className="pins">
         <thead>
