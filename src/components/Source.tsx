@@ -9,6 +9,7 @@ import { BASES, nameOf } from "../names";
 import type { SourceSettings } from "../settings";
 import { SourceSettingsPanel } from "./Fields";
 import type { MarketView } from "../useMarket";
+import { metasOf, PinButton } from "./PinButton";
 import { Sell } from "./Sell";
 import { SuspectWarn, useTradeable, VolumeCard } from "./tradeable";
 
@@ -65,6 +66,10 @@ function Buy({ v, settings, onSettings, holdings, toggle }: Props & { toggle: Re
     const gain = o.amounts[o.amounts.length - 1] * targetValue - o.costDivForWant;
     return { gold, perGold: perTenThousandGold(gain, gold) };
   };
+  const draft = (o: SourceOption, amounts: number[]) => () => ({
+    kind: "buy" as const, path: metasOf(v, o.route.path), amounts, rates: o.route.edges.map((e) => e.mid),
+    gold: orderGold(o.route.path, amounts, (id) => goldFee(v.metaOf(id))),
+  });
   // Only quote currencies you hold enough of to pay the full whole-unit price yourself.
   const quotable = plan?.options.filter((o) => o.held >= o.spendForWant) ?? [];
 
@@ -126,6 +131,7 @@ function Buy({ v, settings, onSettings, holdings, toggle }: Props & { toggle: Re
                   <th className="r">Get</th>
                   <th className="r">Cost</th>
                   <th className="r" title={GAIN_GOLD_TITLE}>Gold</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -141,6 +147,7 @@ function Buy({ v, settings, onSettings, holdings, toggle }: Props & { toggle: Re
                     <td className="r">{s.units.toLocaleString()}</td>
                     <td className="r">{show(s.costDiv)}</td>
                     <td className="r"><Gold v={v} cost={goldCost(s.option)} /></td>
+                    <td className="r"><PinButton draft={draft(s.option, s.option.amounts)} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -162,6 +169,7 @@ function Buy({ v, settings, onSettings, holdings, toggle }: Props & { toggle: Re
                 <th className="r" title={GAIN_GOLD_TITLE}>Gold</th>
                 <th className="r">You hold</th>
                 <th className="r" title="How many your holding could buy">Can buy</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -180,6 +188,7 @@ function Buy({ v, settings, onSettings, holdings, toggle }: Props & { toggle: Re
                   <td className="r"><Gold v={v} cost={goldCost(o)} /></td>
                   <td className="r muted">{o.held ? o.held.toLocaleString() : "-"}</td>
                   <td className="r">{o.held ? o.affordable.toLocaleString() : "-"}</td>
+                  <td className="r"><PinButton draft={draft(o, o.amounts)} /></td>
                 </tr>
               ))}
             </tbody>

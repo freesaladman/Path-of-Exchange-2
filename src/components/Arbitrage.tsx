@@ -6,6 +6,7 @@ import { orderText, pct, rateText } from "../format";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 import { Gold, GOLD_TITLE } from "./Money";
+import { metasOf, PinButton } from "./PinButton";
 import { ApplyBar, ArbSettingsPanel } from "./Fields";
 import type { ArbSettings } from "../settings";
 import { SearchBox, usePager, useSorted, useTypeToSearch } from "./table";
@@ -32,6 +33,7 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
           <Th k="profit" label="Profit" right />
           <th title="Smallest profitable whole order for this starting item, after slippage.">Minimum order</th>
           <Th k="gold" label="Gold" right title={GOLD_TITLE} />
+          <th />
         </tr>
       </thead>
       <tbody>
@@ -63,6 +65,9 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
               </td>
               <td className="r">
                 <Gold v={v} cost={c.plan} />
+              </td>
+              <td className="r">
+                <PinButton draft={() => ({ kind: "loop", path: metasOf(v, c.plan.path), amounts: c.plan.amounts, rates: edges.map((e) => e.mid), gold: c.plan.gold })} />
               </td>
             </tr>
           );

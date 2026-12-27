@@ -3,6 +3,7 @@ import type { FlipPlan } from "../analytics/reach";
 import type { GoldCost } from "../analytics/gold";
 import { limitText, pct } from "../format";
 import { Gold, GOLD_TITLE, Money } from "./Money";
+import { metasOf, PinButton } from "./PinButton";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
 import { useMemo, useState } from "react";
@@ -34,6 +35,7 @@ export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[];
           <Th k="liquidity" label="Volume" right />
           <th title="Smallest profitable whole order at the target rates.">Minimum order</th>
           <Th k="gold" label="Gold" right title={GOLD_TITLE} />
+          <th />
         </tr>
       </thead>
       <tbody>
@@ -60,6 +62,16 @@ export function FlipList({ v, flips, paged }: { v: MarketView; flips: FlipRow[];
               </td>
               <td className="r">
                 <Gold v={v} cost={f.plan} />
+              </td>
+              <td className="r">
+                <PinButton
+                  draft={() => {
+                    // The limits shown above, in the direction this order trades.
+                    const [high, low] = [f.pair.mid * s, f.pair.mid / s];
+                    const rates = side === f.pair.a ? [high, 1 / low] : [1 / low, high];
+                    return { kind: "flip", path: metasOf(v, [side, other, side]), amounts: [spend, buys, end], rates, gold: f.plan.gold };
+                  }}
+                />
               </td>
             </tr>
           );

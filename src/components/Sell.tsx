@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ItemId } from "../analytics/market";
 import { perTenThousandGold } from "../analytics/gold";
-import { directSales, planSelling } from "../analytics/selling";
+import { directSales, planSelling, type SellOption } from "../analytics/selling";
 import { orderText, pct } from "../format";
 import { goldFee } from "../gold";
 import { lookupNames, parseItemText } from "../itemText";
@@ -11,6 +11,7 @@ import type { SourceSettings } from "../settings";
 import type { MarketView } from "../useMarket";
 import { SourceSettingsPanel } from "./Fields";
 import { GAIN_GOLD_TITLE, Gold, Money } from "./Money";
+import { metasOf, PinButton } from "./PinButton";
 import { SuspectWarn, useTradeable, VolumeCard } from "./tradeable";
 
 interface Props {
@@ -72,6 +73,9 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
   const name = (id: ItemId) => nameOf(v.metaOf(id));
   const itemValue = item !== undefined ? v.values.get(item) ?? 0 : 0;
   const best = plan?.options[0];
+  const draft = (o: SellOption) => () => ({
+    kind: "sell" as const, path: metasOf(v, o.route.path), amounts: o.amounts, rates: o.route.edges.map((e) => e.mid), gold: o.gold,
+  });
   const tone = (vs: number) => (vs >= -0.02 ? "good" : vs < -0.15 ? "bad" : "");
 
   return (
@@ -125,6 +129,7 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
                     <span className="muted">Gold {sale.gold === null ? "?" : sale.gold.toLocaleString()}</span>
                     {sale.left > 0 && <span className="muted">{sale.left.toLocaleString()} left over</span>}
                     {sale.suspect && <SuspectWarn />}
+                    <PinButton draft={draft(sale)} />
                   </>
                 ) : (
                   <span className="muted">{needs === null ? "No reliable direct market" : `Needs at least ${needs.toLocaleString()}`}</span>
@@ -150,6 +155,7 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
                   <th className="r" title="Against the market value of what you sell">vs market</th>
                   <th className="r" title="Against the best single trade, per unit sold">vs direct</th>
                   <th className="r" title={GAIN_GOLD_TITLE}>Gold</th>
+                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -169,6 +175,7 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
                     <td className="r">
                       <Gold v={v} cost={{ gold: o.gold, perGold: perTenThousandGold(o.valueDiv - o.spend * itemValue, o.gold) }} />
                     </td>
+                    <td className="r"><PinButton draft={draft(o)} /></td>
                   </tr>
                 ))}
               </tbody>

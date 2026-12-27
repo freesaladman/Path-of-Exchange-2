@@ -6,6 +6,9 @@ import { api, type Status } from "./api";
 import { holdingEdits } from "./holdingEdits";
 import { Arbitrage } from "./components/Arbitrage";
 import { Flips } from "./components/Flips";
+import { parsePins, type Pin, type PinDraft } from "./analytics/pins";
+import { PinContext } from "./components/PinButton";
+import { Pins } from "./components/Pins";
 import { OverviewSettingsPanel } from "./components/Fields";
 import { AppUpdater } from "./components/AppUpdater";
 import { Portfolio } from "./components/Portfolio";
@@ -18,7 +21,7 @@ import { Money, MoneyLegend } from "./components/Money";
 import { parseSettings, WINDOWS, type ArbSettings, type FlipSettings, type OverviewSettings, type SourceSettings, type UiSettings } from "./settings";
 import { scopeOf, useMarket, type MarketView } from "./useMarket";
 
-const TABS = ["Overview", "Portfolio", "Source", "Arbitrage", "Flips", "Trends", "Settings"] as const;
+const TABS = ["Overview", "Portfolio", "Source", "Arbitrage", "Flips", "Pinned", "Trends", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 
 interface Alert {
@@ -39,6 +42,15 @@ export default function App() {
   const seen = useRef(new Set<string>());
   const alertScope = useRef("");
 
+  const [pins, setPins] = useState<Pin[] | null>(null);
+  // The last pin or removal, offered back for a few seconds.
+  const [toast, setToast] = useState<{ id: number; text: string; undo: () => void } | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
   const refresh = useCallback(() => api.status().then(setStatus), []);
 
   // Check GitHub Releases for a newer version once at launch.
@@ -55,6 +67,7 @@ export default function App() {
       loadStoredNames(kv.itemNames);
       setS(parseSettings(kv.ui));
       if (kv.backfillDays) setBackfillDays(kv.backfillDays);
+      setPins(parsePins(kv.pins));
     });
     let live = true;
     api.holdings().then((initial) => {
@@ -107,6 +120,27 @@ export default function App() {
     }, 60);
   };
   const { view, error, loading } = useMarket(league, effective, holdings);
+
+  const changePins = (next: (cur: Pin[]) => Pin[]) =>
+    setPins((cur) => {
+      const list = next(cur ?? []);
+      api.setSetting("pins", JSON.stringify(list));
+      return list;
+    });
+  const addPin = (draft: PinDraft) => {
+    // The view can still hold the last league or window while the next one loads.
+    if (!view || !pins) return;
+    const [pinLeague, window] = view.scope.split("|");
+    const feePct = draft.kind === "loop" ? effective.arb.feePct : draft.kind === "flip" ? effective.flip.feePct : effective.source.feePct;
+    const pin: Pin = { ...draft, id: crypto.randomUUID(), pinnedAt: Date.now(), league: pinLeague, window, dataTo: view.to, feePct };
+    changePins((cur) => [...cur, pin]);
+    setToast({ id: pin.pinnedAt, text: "Pinned", undo: () => changePins((cur) => cur.filter((p) => p.id !== pin.id)) });
+  };
+  const removePin = (pin: Pin) => {
+    changePins((cur) => cur.filter((p) => p.id !== pin.id));
+    setToast({ id: Date.now(), text: "Pin removed", undo: () => changePins((cur) => [...cur, pin]) });
+  };
+  const leaguePins = pins?.filter((p) => p.league === league?.name) ?? [];
 
   // Raise in-app alerts for opportunities we haven't flagged yet. A new league or window starts over.
   const scope = s ? scopeOf(league?.name, s.window) : "";
@@ -204,6 +238,7 @@ export default function App() {
         {TABS.map((t) => (
           <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
             {t}
+            {t === "Pinned" && leaguePins.length > 0 && ` (${leaguePins.length})`}
           </button>
         ))}
         {loading && <span className="muted small">crunching…</span>}
@@ -214,6 +249,7 @@ export default function App() {
         )}
       </nav>
 
+      <PinContext.Provider value={addPin}>
       <main>
         {error && <p className="bad">{error}</p>}
         {tab === "Settings" ? (
@@ -226,6 +262,8 @@ export default function App() {
           <Arbitrage v={view} settings={s.arb} onSettings={patchTab("arb") as (p: Partial<ArbSettings>) => void} pending={pendingArb} busy={recalculating} onApply={applyThresholds} />
         ) : tab === "Flips" ? (
           <Flips v={view} settings={s.flip} onSettings={patchTab("flip") as (p: Partial<FlipSettings>) => void} pending={pendingFlip} busy={recalculating} onApply={applyThresholds} />
+        ) : tab === "Pinned" ? (
+          view.scope === scope ? <Pins v={view} pins={leaguePins} window={s.window} onRemove={removePin} /> : <p className="muted">Loading prices…</p>
         ) : tab === "Trends" ? (
           <Trends v={view} league={league!.name} />
         ) : tab === "Source" ? (
@@ -236,6 +274,22 @@ export default function App() {
           <p className="muted">{holdingsError ? `Couldn't load holdings: ${holdingsError}` : "Loading holdings…"}</p>
         )}
       </main>
+      </PinContext.Provider>
+
+      {toast && (
+        <div className="toast" key={toast.id} role="status">
+          <span>{toast.text}</span>
+          <button
+            className="link"
+            onClick={() => {
+              toast.undo();
+              setToast(null);
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      )}
 
       <footer>
         <span>This product isn't affiliated with or endorsed by Grinding Gear Games in any way. Data: pathofexile.com currency exchange API (hourly, ~1h behind).</span>

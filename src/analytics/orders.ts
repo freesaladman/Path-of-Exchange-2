@@ -9,7 +9,7 @@ export function amountsFor(rates: number[], spend: number): number[] {
 }
 
 // Walk backwards, rounding up at each hop to fund the next whole order.
-function requiredSpend(rates: number[], units: number): number {
+export function requiredSpend(rates: number[], units: number): number {
   return rates.reduceRight((n, rate) => ceil(n / rate), units);
 }
 
