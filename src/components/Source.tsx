@@ -1,12 +1,14 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { ItemId } from "../analytics/market";
 import { planSourcing } from "../analytics/sourcing";
-import { num, orderText, pct } from "../format";
+import { orderText, pct } from "../format";
 import { Money } from "./Money";
 import { BASES, nameOf } from "../names";
 import type { SourceSettings } from "../settings";
 import { SourceSettingsPanel } from "./Fields";
 import type { MarketView } from "../useMarket";
+import { Sell } from "./Sell";
+import { useTradeable, VolumeCard } from "./tradeable";
 
 interface Props {
   v: MarketView;
@@ -15,19 +17,22 @@ interface Props {
   holdings: Record<string, number>;
 }
 
-export function Source({ v, settings, onSettings, holdings }: Props) {
+export function Source(props: Props) {
+  const [selling, setSelling] = useState(false);
+  const toggle = (
+    <div className="seg">
+      <button className={selling ? "" : "on"} onClick={() => setSelling(false)}>Buy</button>
+      <button className={selling ? "on" : ""} onClick={() => setSelling(true)}>Sell</button>
+    </div>
+  );
+  return selling ? <Sell {...props} toggle={toggle} /> : <Buy {...props} toggle={toggle} />;
+}
+
+function Buy({ v, settings, onSettings, holdings, toggle }: Props & { toggle: ReactNode }) {
   const [pick, setPick] = useState("");
   const [want, setWant] = useState("1");
 
-  // Only items that actually traded in this window can be sourced.
-  const tradeable = useMemo(
-    () =>
-      [...v.values.keys()]
-        .map((id) => ({ id, name: nameOf(v.metaOf(id)) }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [v],
-  );
-  const byName = useMemo(() => new Map(tradeable.map((t) => [t.name.toLowerCase(), t.id])), [tradeable]);
+  const { list, byName } = useTradeable(v);
   const target = byName.get(pick.trim().toLowerCase());
   const qty = Number.isSafeInteger(Number(want)) && Number(want) > 0 ? Number(want) : 0;
 
@@ -52,8 +57,6 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
   const show = (div: number) => <Money v={v} div={div} />;
   const name = (id: ItemId) => nameOf(v.metaOf(id));
   const targetValue = target !== undefined ? v.values.get(target) ?? 0 : 0;
-  // Units of the target traded per hour across all its markets in the window.
-  const perHour = target !== undefined ? (v.market.out.get(target) ?? []).reduce((s, e) => s + e.volFrom, 0) / v.hours : 0;
   // Only quote currencies you hold enough of to pay the full whole-unit price yourself.
   const quotable = plan?.options.filter((o) => o.held >= o.spendForWant) ?? [];
 
@@ -61,11 +64,12 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
   return (
     <section>
       <div className="row">
+        {toggle}
         <input list="tradeable-items" placeholder="Item you want (e.g. Omen of Light)" value={pick} onChange={(e) => setPick(e.target.value)} />
         <input type="number" min={1} value={want} onChange={(e) => setWant(e.target.value)} title="How many you want" />
         {!qty && <span className="warn">Enter a positive whole quantity.</span>}
         <datalist id="tradeable-items">
-          {tradeable.map((t) => (
+          {list.map((t) => (
             <option key={t.id} value={t.name} />
           ))}
         </datalist>
@@ -91,13 +95,7 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
                 {plan.covered > 0 && targetValue > 0 && ` \u00b7 ${pct(plan.costDiv / (targetValue * plan.covered) - 1)} vs market`}
               </span>
             </div>
-            <div className="card">
-              <small>Traded per hour</small>
-              <b>{num(perHour)}</b>
-              <span className={qty > perHour * 0.25 ? "warn" : "muted"}>
-                {qty > perHour * 0.25 ? "Big order for this market: buy over several hours" : "Plenty of volume"}
-              </span>
-            </div>
+            <VolumeCard v={v} item={target} qty={qty} verb="buy" />
           </div>
 
           {plan.short > 0 && (

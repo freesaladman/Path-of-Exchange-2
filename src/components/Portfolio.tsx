@@ -4,6 +4,7 @@ import { valueHoldings } from "../analytics/portfolio";
 import type { holdingEdits } from "../holdingEdits";
 import { lookupNames, parseItemText } from "../itemText";
 import { allItems, BASES, metasByName, nameOf } from "../names";
+import { useNativePaste } from "../nativePaste";
 import { valueSeries, type Point } from "../series";
 import type { MarketView } from "../useMarket";
 import { Money } from "./Money";
@@ -27,7 +28,7 @@ export function Portfolio({ v, league, holdings, editHoldings }: Props) {
   const valued = valueHoldings(holdings, v.idOf, v.values);
 
   const itemRef = useRef<HTMLInputElement>(null);
-  const temporaryTarget = useRef(false);
+  const temporaryTarget = useNativePaste(itemRef);
   const [lastPaste, setLastPaste] = useState("");
   const [pasteError, setPasteError] = useState("");
   const [undo, setUndo] = useState<Record<string, number> | null>(null);
@@ -76,7 +77,7 @@ export function Portfolio({ v, league, holdings, editHoldings }: Props) {
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [editHoldings, v]);
+  }, [editHoldings, v, temporaryTarget]);
 
   const undoPaste = () => {
     if (!undo) return;
@@ -140,22 +141,6 @@ export function Portfolio({ v, league, holdings, editHoldings }: Props) {
   // Typing anywhere (outside another field) goes to the search box; Esc clears it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Give WebKit an editable target for native Command+V. Only the paste
-      // event imports items, so one shortcut can never import twice.
-      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "v" &&
-          !e.defaultPrevented && !(e.target instanceof Element && e.target.closest("input, textarea, [contenteditable]"))) {
-        const previous = document.activeElement;
-        const field = itemRef.current;
-        if (!field) return;
-        temporaryTarget.current = true;
-        field.focus({ preventScroll: true });
-        window.setTimeout(() => {
-          temporaryTarget.current = false;
-          if (document.activeElement !== field) return;
-          field.blur();
-          if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
-        }, 0);
-      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement;
       if (el.closest("input, select, textarea")) return;
