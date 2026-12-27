@@ -127,7 +127,7 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
                     {sale.suspect && <SuspectWarn />}
                   </>
                 ) : (
-                  <span className="muted">{needs === null ? "No direct market" : `Needs at least ${needs.toLocaleString()}`}</span>
+                  <span className="muted">{needs === null ? "No reliable direct market" : `Needs at least ${needs.toLocaleString()}`}</span>
                 )}
                 {thin && <span className="warn">Thin market</span>}
               </div>
@@ -137,7 +137,7 @@ export function Sell({ v, settings, onSettings, holdings, toggle }: Props) {
           {!best ? (
             <p className="muted">
               {plan.minimum
-                ? `No whole order fits ${qty.toLocaleString()} within the rounding limit. Smallest workable order: ${orderText(plan.minimum.route.path, plan.minimum.amounts, name)}`
+                ? `${qty.toLocaleString()} is too few for a whole order. Smallest workable order: ${orderText(plan.minimum.route.path, plan.minimum.amounts, name)}`
                 : "No route to Divine, Exalted or Chaos with these settings."}
             </p>
           ) : (

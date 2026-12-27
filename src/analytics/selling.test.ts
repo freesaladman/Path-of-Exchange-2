@@ -47,7 +47,7 @@ describe("planSelling", () => {
     const [div, ex] = directSales(market, values, 3, 30, [1, 2], { ...o, minLiquidity: 1e9 });
     expect(div).toMatchObject({ target: 1, needs: null, thin: true, sale: { units: 2, spend: 25, left: 5, gold: 20 } });
     expect(ex).toMatchObject({ target: 2, sale: { units: 1200, left: 0 } });
-    expect(directSales(market, values, 3, 5, [1], o)[0]).toEqual({ target: 1, sale: null, needs: 25, thin: false });
+    expect(directSales(market, values, 3, 5, [1], o)[0]).toEqual({ target: 1, sale: null, needs: 13, thin: false });
     const only = buildMarket([pair(3, 2, 40)]);
     expect(directSales(only, values, 3, 30, [1], o)[0]).toEqual({ target: 1, sale: null, needs: null, thin: false });
     // The item itself is skipped.
@@ -57,6 +57,6 @@ describe("planSelling", () => {
   it("returns the smallest workable order when nothing fits", () => {
     const { options, minimum } = planSelling(market, values, 3, 5, [1], { ...o, maxHops: 1 });
     expect(options).toHaveLength(0);
-    expect(minimum?.amounts).toEqual([25, 2]);
+    expect(minimum?.amounts).toEqual([13, 1]);
   });
 });

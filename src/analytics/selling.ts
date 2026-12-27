@@ -30,12 +30,15 @@ export interface SellingPlan {
   minimum: { route: Route; amounts: number[] } | null;
 }
 
+/** Selling takes any rounding loss: it already shows in the value, and what isn't sold stays in the stash. */
+const ANY_LOSS = 1;
+
 type Options = { maxHops: number; feePct: number; minLiquidity: number; suspectPct: number; feeOf: (id: ItemId) => number | null };
 
 /** One whole order along a route, or null if none fits `qty`. */
 function sellOrder(values: Map<ItemId, number>, item: ItemId, qty: number, target: ItemId, route: Route, o: Options): SellOption | null {
   const itemValue = values.get(item) ?? 0;
-  const order = purchaseRoute(route, o.feePct, qty);
+  const order = purchaseRoute(route, o.feePct, qty, Infinity, ANY_LOSS);
   if (!order || !itemValue) return null;
   const { spend, units, amounts } = order;
   const valueDiv = units * values.get(target)!;
@@ -64,7 +67,7 @@ export function directSales(market: Market, values: Map<ItemId, number>, item: I
     const sale = sellOrder(values, item, qty, target, route, o);
     return {
       target, sale,
-      needs: sale ? null : routeMinimum(route, o.feePct)?.spend ?? null,
+      needs: sale ? null : routeMinimum(route, o.feePct, ANY_LOSS)?.spend ?? null,
       thin: edgeLiquidity(route.edges[0], values) < o.minLiquidity,
     };
   });
@@ -93,7 +96,7 @@ export function planSelling(
   let minimum: SellingPlan["minimum"] = null;
   if (!options.length) {
     for (const { route } of routes) {
-      const order = routeMinimum(route, o.feePct);
+      const order = routeMinimum(route, o.feePct, ANY_LOSS);
       if (order && (!minimum || order.spend < minimum.amounts[0])) minimum = { route, amounts: order.amounts };
     }
   }

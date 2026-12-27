@@ -44,12 +44,12 @@ export function routesTo(
   return routes.sort((a, b) => b.rate - a.rate);
 }
 
-export function routeMinimum(route: Route, feePct: number) {
-  return minimumPurchase(route.edges.map((edge) => edge.mid * (1 - feePct / 100)));
+export function routeMinimum(route: Route, feePct: number, maxLoss?: number) {
+  return minimumPurchase(route.edges.map((edge) => edge.mid * (1 - feePct / 100)), maxLoss);
 }
 
-export function purchaseRoute(route: Route, feePct: number, held: number, want = Infinity) {
-  const order = wholePurchase(route.edges.map((edge) => edge.mid * (1 - feePct / 100)), held, want);
+export function purchaseRoute(route: Route, feePct: number, held: number, want = Infinity, maxLoss?: number) {
+  const order = wholePurchase(route.edges.map((edge) => edge.mid * (1 - feePct / 100)), held, want, maxLoss);
   return order && { ...order, route };
 }
 
