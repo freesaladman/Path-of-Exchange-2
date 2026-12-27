@@ -69,7 +69,8 @@ pub fn export(db_path: &Path, dest: &Path, app_version: &str) -> Result<()> {
 fn write_copy(db_path: &Path, to: &Path, app_version: &str) -> Result<()> {
     Connection::open(db_path)?.execute("VACUUM INTO ?1", [to.to_string_lossy()])?;
     let copy = Connection::open(to)?;
-    copy.execute_batch("CREATE TABLE export_info (app_version TEXT NOT NULL, format INTEGER NOT NULL, exported_at INTEGER NOT NULL)")?;
+    // The live database may itself be an export ("Move..." pointed at one), stamp and all.
+    copy.execute_batch("DROP TABLE IF EXISTS export_info; CREATE TABLE export_info (app_version TEXT NOT NULL, format INTEGER NOT NULL, exported_at INTEGER NOT NULL)")?;
     copy.execute(
         "INSERT INTO export_info VALUES (?1, ?2, CAST(strftime('%s', 'now') AS INTEGER))",
         rusqlite::params![app_version, DB_FORMAT],
@@ -196,6 +197,13 @@ mod tests {
         assert!(db.items().values().any(|m| m == "THEIRS") && !db.items().values().any(|m| m == "MINE"));
         let l = db.league_id("L").unwrap().unwrap();
         assert_eq!(db.window(l, 0, HOUR).unwrap().len(), 1);
+
+        // An export used directly as the database can still be exported.
+        let (used, again) = (tmp.join("used.sqlite"), tmp.join("again.sqlite"));
+        std::fs::copy(&file, &used).unwrap();
+        drop(Db::open(&used).unwrap());
+        export(&used, &again, "1.2.4").unwrap();
+        assert_eq!(inspect(&again).unwrap().app_version, "1.2.4");
 
         // The backup is itself an export, so it can be imported to undo.
         let backup = backups(&backup_dir(&here)).pop().unwrap();
