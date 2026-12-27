@@ -12,6 +12,10 @@ use serde::Serialize;
 pub const HOUR: i64 = 3600;
 pub const DAY: i64 = 86_400;
 
+/// Version of the table layout, stamped into exports. Bump it whenever SCHEMA or the meaning
+/// of a stored value changes, so older exports are refused rather than misread.
+pub const DB_FORMAT: i64 = 1;
+
 const SCHEMA: &str = "
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
@@ -207,6 +211,21 @@ impl Db {
     pub fn copy_to(&self, path: &Path) -> Result<()> {
         self.conn.execute("VACUUM INTO ?1", [path.to_string_lossy()])?;
         Ok(())
+    }
+
+    /// Overwrites the whole database with the one at `src`. It's one transaction: on
+    /// failure the current data is left as it was.
+    pub fn restore(&mut self, src: &Path) -> Result<()> {
+        self.conn.restore("main", src, None::<fn(rusqlite::backup::Progress)>)?;
+        self.conn.execute_batch("DROP TABLE IF EXISTS export_info")?;
+        self.conn.execute_batch(SCHEMA)?;
+        self.item_ids.clear();
+        self.load_items()
+    }
+
+    /// Local time, for file names that sort by age.
+    pub fn timestamp(&self) -> Result<String> {
+        Ok(self.conn.query_row("SELECT strftime('%Y-%m-%d_%H-%M-%f', 'now', 'localtime')", [], |r| r.get(0))?)
     }
 
     pub fn item_id(&mut self, meta: &str) -> Result<i64> {

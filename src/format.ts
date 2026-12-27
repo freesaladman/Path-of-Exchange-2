@@ -38,3 +38,10 @@ export function ago(ts: number): string {
 export function orderText(path: number[], amounts: number[], name: (id: number) => string): string {
   return path.map((id, i) => `${amounts[i].toLocaleString()} ${name(id)}`).join(" \u2192 ");
 }
+
+/** File size: 512 -> "1 KB", 5_300_000 -> "5.3 MB". */
+export function bytes(n: number): string {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2)} GB`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
+  return `${Math.ceil(n / 1e3)} KB`;
+}

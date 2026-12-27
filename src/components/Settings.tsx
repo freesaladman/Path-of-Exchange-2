@@ -3,6 +3,7 @@ import { api, type Status } from "../api";
 import { downloadNames } from "../names";
 import { Num, Tip } from "./Fields";
 import { DataDirSetting } from "./DataDir";
+import { DataTransfer } from "./DataTransfer";
 import type { UiSettings } from "../settings";
 
 interface Props {
@@ -41,6 +42,7 @@ export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props
       <h3>Data</h3>
       <div className="stack">
         <DataDirSetting status={status} onChange={() => window.location.reload()} />
+        <DataTransfer status={status} />
         <label className="field">
           <span>
             Backfill (days) <Tip text="How much history to download for a tracked league, counting back from now. It never goes earlier than the league's start. More history means longer charts and better trend stats, at about 3 MB per day." />

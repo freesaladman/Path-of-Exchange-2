@@ -2,13 +2,15 @@ mod api;
 mod db;
 mod storage;
 mod sync;
+mod transfer;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use tauri::{Manager, State};
+use tauri::{AppHandle, Manager, State};
 use tokio::sync::Notify;
 
 use db::{Db, LeagueInfo, PairRow, SeriesRow};
@@ -136,16 +138,46 @@ fn set_data_dir(state: State<AppState>, dir: String) -> Res<String> {
             db.copy_to(&target).map_err(err)?;
         }
         *db = Db::open(&target).map_err(err)?;
+        state.shared.database_swapped();
     }
     storage::save(&state.config_dir, &dir).map_err(err)?;
     let old = std::mem::replace(&mut *loc, storage::Location { db_path: target.clone(), needs_setup: false, from_env: false });
     drop(loc);
-    state.shared.wake.notify_one();
     Ok(if old.db_path != target && old.db_path.exists() {
         format!("Now using {}. The old copy at {} was left in place; delete it if you don't need it.", target.display(), old.db_path.display())
     } else {
         format!("Now using {}.", target.display())
     })
+}
+
+// The transfer commands are async so a large database doesn't freeze the window.
+
+#[tauri::command(async)]
+fn export_db(app: AppHandle, state: State<AppState>, dest: String) -> Res<()> {
+    let db_path = state.location.lock().unwrap().db_path.clone();
+    transfer::export(&db_path, &PathBuf::from(dest), &app.package_info().version.to_string()).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command(async)]
+fn inspect_import(path: String) -> Res<transfer::ExportInfo> {
+    transfer::inspect(&PathBuf::from(path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn import_db(app: AppHandle, state: State<AppState>, path: String) -> Res<()> {
+    // Location first, then database: the same order as set_data_dir.
+    let loc = state.location.lock().unwrap();
+    let mut db = state.shared.db.lock().unwrap();
+    transfer::import(&mut db, &loc.db_path, &PathBuf::from(path), &app.package_info().version.to_string())
+        .map_err(|e| format!("{e:#}"))?;
+    state.shared.database_swapped();
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn storage_usage(state: State<AppState>) -> transfer::Usage {
+    let db_path = state.location.lock().unwrap().db_path.clone();
+    transfer::usage(&db_path)
 }
 
 pub fn run() {
@@ -164,13 +196,15 @@ pub fn run() {
                 status: Mutex::new(SyncStatus { phase: "starting".into(), ..Default::default() }),
                 wake: Notify::new(),
                 client: api::Client::new()?,
+                generation: AtomicU64::new(0),
             });
             tauri::async_runtime::spawn(sync::run(shared.clone(), app.handle().clone()));
             app.manage(AppState { shared, location: Mutex::new(location), config_dir });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            status, set_tracked, sync_now, window, series, settings, set_setting, holdings, set_holding, set_data_dir
+            status, set_tracked, sync_now, window, series, settings, set_setting, holdings, set_holding, set_data_dir,
+            export_db, inspect_import, import_db, storage_usage
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
