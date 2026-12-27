@@ -35,8 +35,7 @@ export interface Edge {
   from: ItemId;
   to: ItemId;
   mid: number;
-  /** Rate one typical swing better / worse than the median (not the window's one-off extremes). */
-  best: number;
+  /** Rate one typical swing worse than the median (not the window's one-off extremes). */
   worst: number;
   /** Units of `from` traded in the window. */
   volFrom: number;
@@ -59,8 +58,8 @@ export function buildMarket(pairs: Pair[]): Market {
   for (const p of pairs) {
     if (!(p.lo > 0 && p.hi > 0 && p.mid > 0)) continue;
     const swing = Math.exp(p.sigma || 0);
-    add({ from: p.a, to: p.b, mid: p.mid, best: p.mid * swing, worst: p.mid / swing, volFrom: p.volA, hours: p.hours, pair: p });
-    add({ from: p.b, to: p.a, mid: 1 / p.mid, best: swing / p.mid, worst: 1 / (p.mid * swing), volFrom: p.volB, hours: p.hours, pair: p });
+    add({ from: p.a, to: p.b, mid: p.mid, worst: p.mid / swing, volFrom: p.volA, hours: p.hours, pair: p });
+    add({ from: p.b, to: p.a, mid: 1 / p.mid, worst: 1 / (p.mid * swing), volFrom: p.volB, hours: p.hours, pair: p });
   }
   return { pairs, out };
 }

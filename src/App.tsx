@@ -15,12 +15,11 @@ import { Trends } from "./components/Trends";
 import { ago, orderText, pct, when } from "./format";
 import { nameOf, loadStoredNames } from "./names";
 import { Money, MoneyLegend } from "./components/Money";
-import { parseSettings, type ArbSettings, type FlipSettings, type OverviewSettings, type SourceSettings, type UiSettings, type WindowKey } from "./settings";
-import { useMarket, type MarketView } from "./useMarket";
+import { parseSettings, WINDOWS, type ArbSettings, type FlipSettings, type OverviewSettings, type SourceSettings, type UiSettings } from "./settings";
+import { scopeOf, useMarket, type MarketView } from "./useMarket";
 
 const TABS = ["Overview", "Portfolio", "Source", "Arbitrage", "Flips", "Trends", "Settings"] as const;
 type Tab = (typeof TABS)[number];
-const WINDOWS: WindowKey[] = ["1h", "6h", "24h", "7d", "30d", "league"];
 
 interface Alert {
   key: string;
@@ -31,13 +30,14 @@ interface Alert {
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [s, setS] = useState<UiSettings | null>(null);
-  const [backfillDays, setBackfillDays] = useState("120");
+  const [backfillDays, setBackfillDays] = useState("14");
   const [holdings, setHoldings] = useState<Record<string, number>>({});
   const [editHoldings, setEditor] = useState<ReturnType<typeof holdingEdits>>();
   const [holdingsError, setHoldingsError] = useState("");
   const [tab, setTab] = useState<Tab>("Overview");
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const seen = useRef(new Set<string>());
+  const alertScope = useRef("");
 
   const refresh = useCallback(() => api.status().then(setStatus), []);
 
@@ -108,9 +108,16 @@ export default function App() {
   };
   const { view, error, loading } = useMarket(league, effective, holdings);
 
-  // Raise in-app alerts for opportunities we haven't flagged yet this session.
+  // Raise in-app alerts for opportunities we haven't flagged yet. A new league or window starts over.
+  const scope = s ? scopeOf(league?.name, s.window) : "";
   useEffect(() => {
-    if (!view || !s) return;
+    if (alertScope.current !== scope) {
+      alertScope.current = scope;
+      seen.current.clear();
+      setAlerts([]);
+    }
+    // The view still holds the previous window's data until the new load finishes.
+    if (!view || !s || view.scope !== scope) return;
     const fresh: Alert[] = [];
     const add = (key: string, text: string, t: Tab) => {
       if (seen.current.has(key)) return;
@@ -126,7 +133,7 @@ export default function App() {
         add(`flip:${f.pair.a}-${f.pair.b}`, `Flip ${pct(f.plan.net)}: ${nameOf(view.metaOf(f.pair.a))} / ${nameOf(view.metaOf(f.pair.b))}`, "Flips");
     }
     if (fresh.length) setAlerts((cur) => [...fresh.slice(0, 8), ...cur].slice(0, 20));
-  }, [view, s]);
+  }, [view, s, scope]);
 
   if (!status || !s) return <div className="boot">Loading…</div>;
   const sync = status.sync;
@@ -224,7 +231,7 @@ export default function App() {
         ) : tab === "Source" ? (
           <Source v={view} settings={s.source} onSettings={patchTab("source") as (p: Partial<SourceSettings>) => void} holdings={holdings} />
         ) : editHoldings ? (
-          <Portfolio v={view} league={league!.name} settings={s.source} holdings={holdings} editHoldings={editHoldings} />
+          <Portfolio v={view} league={league!.name} holdings={holdings} editHoldings={editHoldings} />
         ) : (
           <p className="muted">{holdingsError ? `Couldn't load holdings: ${holdingsError}` : "Loading holdings…"}</p>
         )}
@@ -270,8 +277,10 @@ function Overview({ v, go, settings, onSettings }: { v: MarketView; go: (t: Tab)
   const movers = v.trends.slice(0, 8);
   return (
     <section className="overview">
-      <OverviewSettingsPanel s={settings} onChange={onSettings} />
-      <h3>Best opportunities</h3>
+      <div className="row">
+        <h3>Best opportunities</h3>
+        <OverviewSettingsPanel s={settings} onChange={onSettings} />
+      </div>
       {best.length === 0 ? (
         <p className="muted">{v.held.size ? "Nothing you hold clears the minimum profit in this window." : "Add holdings on the Portfolio tab to see loops and flips."}</p>
       ) : (

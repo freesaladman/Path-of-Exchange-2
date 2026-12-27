@@ -38,8 +38,8 @@ For a pair (A, B) in one hour, each ratio dict `{A: x, B: y}` gives a rate of `y
 - **arbitrage**: cycles of 3 to 4 hops through liquid edges, where `prod(mid) * (1-fee)^hops > 1`. Each one shows a pessimistic/optimistic band plus bottleneck volume.
 - **flips (spread)**: per pair, `hi/lo - 1`, how often it's wide across the window's hours, and liquidity in the base unit.
 - **trends**: per-item value series in the base unit, with % change, slope and volatility over the window.
-- **portfolio**: holdings x value, the history of total value, and the best conversion route from a holding into a target (max-product path, <= 4 hops, with fee).
+- **portfolio**: holdings x value and the history of total value.
 
 ## Windows
 
-The window can be 1h, 6h, 24h, 7d, 30d or the whole league. Hourly rows cover up to 14 days and daily rows cover anything older.
+The window can be 1h, 6h, 24h or 7d. Hourly rows cover up to 14 days (also the default backfill) and daily rows cover anything older.

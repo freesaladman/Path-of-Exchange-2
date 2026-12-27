@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ItemId } from "../analytics/market";
 import { planSourcing } from "../analytics/sourcing";
-import { MAX_ROUNDING_LOSS } from "../analytics/orders";
 import { num, orderText, pct } from "../format";
 import { Money } from "./Money";
 import { BASES, nameOf } from "../names";
@@ -61,11 +60,6 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
 
   return (
     <section>
-      <SourceSettingsPanel s={settings} onChange={onSettings} />
-      <p className="muted">
-        Pick something sold on the currency exchange and how many you want. This finds the cheapest way to buy it with what you hold, including
-        multi-step routes, after fees. Orders that lose more than {MAX_ROUNDING_LOSS * 100}% to whole-unit rounding are skipped. Only exchange items work (currency, omens, essences, uncut gems, soul cores…), not uniques or rares.
-      </p>
       <div className="row">
         <input list="tradeable-items" placeholder="Item you want (e.g. Omen of Light)" value={pick} onChange={(e) => setPick(e.target.value)} />
         <input type="number" min={1} value={want} onChange={(e) => setWant(e.target.value)} title="How many you want" />
@@ -76,6 +70,7 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
           ))}
         </datalist>
         {pick && target === undefined && <span className="muted small">No exchange market for that in this window.</span>}
+        <SourceSettingsPanel s={settings} onChange={onSettings} />
       </div>
 
       {plan && target !== undefined && (
@@ -173,9 +168,6 @@ export function Source({ v, settings, onSettings, holdings }: Props) {
             </tbody>
           </table>
           )}
-          <p className="muted small">
-            Costs use the window's median prices; check the live rate in game before placing orders. Routes skip markets thinner than your min volume setting.
-          </p>
         </>
       )}
     </section>

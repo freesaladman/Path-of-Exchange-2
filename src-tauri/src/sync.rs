@@ -14,7 +14,7 @@ use crate::api::{Client, HourDigest, STREAM_START};
 use crate::db::{Db, DAY, HOUR};
 
 const HOURLY_RETENTION_DAYS: i64 = 14;
-const DEFAULT_BACKFILL_DAYS: i64 = 120;
+const DEFAULT_BACKFILL_DAYS: i64 = 14;
 const PUBLISH_DELAY_SECS: i64 = 6 * 60;
 const PARALLEL_FETCHES: usize = 4;
 

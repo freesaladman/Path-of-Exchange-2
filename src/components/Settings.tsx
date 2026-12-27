@@ -29,7 +29,7 @@ export function Settings({ s, status, backfillDays, onChange, onRefresh }: Props
 
   return (
     <section className="settings">
-      <p className="muted small">Thresholds live on each tab (Source, Arbitrage, Flips) under its own Settings.</p>
+      <p className="muted small">Thresholds live behind the gear icon on each view (Overview, Source, Arbitrage, Flips).</p>
 
       <h3>In-app alerts</h3>
       <div className="grid">

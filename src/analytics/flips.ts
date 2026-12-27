@@ -15,11 +15,7 @@ export interface Flip {
   swing: number;
   /** swing after paying the per-hop fee twice (buy, then sell back). */
   net: number;
-  /** Full-window hourly VWAP range hi/lo - 1, which includes drift. */
-  range: number;
   liquidity: number;
-  /** Fraction of window hours this pair traded. */
-  activity: number;
   /** Rough base-unit profit per window if you captured net on 1% of the volume. */
   score: number;
 }
@@ -28,7 +24,7 @@ export interface Flip {
  * Ranks pairs whose price oscillates enough, with enough volume, that placing a buy below
  * the average and a sell above it should pay. Needs a multi-hour window.
  */
-export function findFlips(pairs: Pair[], values: Map<ItemId, number>, windowHours: number, o: FlipOptions): Flip[] {
+export function findFlips(pairs: Pair[], values: Map<ItemId, number>, o: FlipOptions): Flip[] {
   const out: Flip[] = [];
   for (const p of pairs) {
     // Needs repeated back-and-forth: a single dip that recovered isn't a flip.
@@ -42,9 +38,7 @@ export function findFlips(pairs: Pair[], values: Map<ItemId, number>, windowHour
       pair: p,
       swing,
       net,
-      range: p.hi / p.lo - 1,
       liquidity,
-      activity: Math.min(1, p.hours / Math.max(1, windowHours)),
       score: net * liquidity * 0.01,
     });
   }

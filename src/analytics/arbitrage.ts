@@ -17,10 +17,9 @@ export interface ArbOptions {
 export interface Cycle {
   path: ItemId[]; // start ... start
   edges: Edge[];
-  /** Profit fractions after fees, using mid / worst / best rates on every hop. */
+  /** Profit fractions after fees, using mid / worst rates on every hop. */
   profit: number;
   worst: number;
-  best: number;
   /** Smallest per-hop liquidity in base units: how much the loop can realistically carry. */
   bottleneck: number;
   /** profit x bottleneck: rough base units on the table, used for ranking. */
@@ -63,7 +62,6 @@ export function findCycles(market: Market, values: Map<ItemId, number>, o: ArbOp
             edges: all,
             profit,
             worst: all.reduce((x, h) => x * h.worst, 1) * fee - 1,
-            best: all.reduce((x, h) => x * h.best, 1) * fee - 1,
             bottleneck,
             score: profit * bottleneck,
             suspect: profit > SUSPECT_PROFIT,

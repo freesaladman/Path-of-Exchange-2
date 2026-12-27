@@ -70,11 +70,61 @@ export function ValueChart({ points, bases }: { points: Point[]; bases: BaseSeri
   );
 }
 
+const MIN_PANE = 280;
+const GUTTER = 18; // handle plus the grid gaps around it
+const WIDTH_KEY = "trendsListWidth";
+
+/** List/graph split with a draggable handle. The saved width is clamped to whatever fits now. */
+function useSplit() {
+  const [box, setBox] = useState<HTMLElement | null>(null);
+  const [total, setTotal] = useState(0);
+  const [saved, setSaved] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || 380);
+  useEffect(() => {
+    if (!box) return;
+    const observer = new ResizeObserver(() => setTotal(box.clientWidth));
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [box]);
+  const max = total ? Math.max(MIN_PANE, total - MIN_PANE - GUTTER) : Infinity;
+  const clamp = (w: number) => Math.round(Math.min(max, Math.max(MIN_PANE, w)));
+  const width = clamp(saved);
+  const resize = (w: number) => {
+    setSaved(clamp(w));
+    localStorage.setItem(WIDTH_KEY, String(clamp(w)));
+  };
+  const handle = (
+    <div
+      className="split-handle"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize list"
+      aria-valuenow={width}
+      aria-valuemin={MIN_PANE}
+      aria-valuemax={Number.isFinite(max) ? max : undefined}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        e.preventDefault(); // no text selection while dragging
+        e.currentTarget.focus();
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && resize(e.clientX - box!.getBoundingClientRect().left - GUTTER / 2)}
+      onKeyDown={(e) => {
+        const step = e.key === "ArrowLeft" ? -20 : e.key === "ArrowRight" ? 20 : 0;
+        if (!step) return;
+        e.preventDefault();
+        resize(width + step);
+      }}
+    />
+  );
+  return { ref: setBox, columns: `${width}px 6px minmax(0, 1fr)`, handle };
+}
+
 export function Trends({ v, league }: { v: MarketView; league: string }) {
   const [selected, setSelected] = useState<ItemId | null>(null);
   const [points, setPoints] = useState<Point[] | null>(null);
   const [bases, setBases] = useState<BaseSeries>({});
   const [filter, setFilter, filterRef] = useTypeToSearch();
+  const split = useSplit();
   const divine = v.idOf(BASES.divine)!;
   const bridges = [v.idOf(BASES.exalted), v.idOf(BASES.chaos)].filter((x): x is ItemId => x !== undefined);
 
@@ -105,7 +155,7 @@ export function Trends({ v, league }: { v: MarketView; league: string }) {
   if (v.hours < 2) return <p className="muted">Pick a window longer than an hour to see trends.</p>;
 
   return (
-    <section className="split">
+    <section className="split" ref={split.ref} style={{ gridTemplateColumns: split.columns }}>
       <div className="list">
         <div className="list-head">
           <input
@@ -142,6 +192,7 @@ export function Trends({ v, league }: { v: MarketView; league: string }) {
           </tbody>
         </table>
       </div>
+      {split.handle}
       <div className="detail">
         {current != null && <h3>{nameOf(v.metaOf(current))}</h3>}
         {stats && (
@@ -158,7 +209,6 @@ export function Trends({ v, league }: { v: MarketView; league: string }) {
           </div>
         )}
         {points ? <ValueChart points={points} bases={bases} /> : <p className="muted">Loading…</p>}
-        <p className="muted small">Your holdings, biggest movers first. Change compares the first and last eighth of the window.</p>
       </div>
     </section>
   );

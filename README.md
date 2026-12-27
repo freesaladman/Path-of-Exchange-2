@@ -6,14 +6,14 @@ A small desktop app (Windows and macOS) that tracks the Path of Exile 2 currency
 
 ## What it does
 
-- **Collects** GGG's public hourly currency-exchange history for the leagues you track. It backfills from league start, then picks up each new hour while the app is open, and stores everything in a local SQLite file.
-- **Arbitrage.** Finds 3- and 4-hop trade loops that come back ahead after a per-hop fee. Results are ranked by profit times bottleneck volume.
+- **Collects** GGG's public hourly currency-exchange history for the leagues you track. It backfills the last 14 days by default (configurable, never before league start), then picks up each new hour while the app is open, and stores everything in a local SQLite file.
+- **Arbitrage.** Finds 3- and 4-hop trade loops that come back ahead after a per-hop fee. Results are sorted by profit.
 - **Flips.** Finds pairs whose hourly price swings enough to buy low and sell high on the same pair.
-- **Trends.** Ranks the biggest movers in the window, with a value chart per item.
-- **Portfolio.** You enter your holdings by hand (PoE2 has no stash API). It shows their value and history, and the best route to convert each one into Divine, Exalted or Chaos.
+- **Trends.** Ranks the biggest movers in the window, with a value chart per item. Drag the divider to resize the list and chart.
+- **Portfolio.** You enter your holdings by hand (PoE2 has no stash API). Paste item text copied in game to add a stack. It shows their value and history.
 - **In-app alerts** when a loop or flip crosses your thresholds.
 
-The window can be 1h, 6h, 24h, 7d, 30d or the whole league. Values can be shown in Divine, Exalted or Chaos.
+The window can be 1h, 6h, 24h or 7d. Each view's thresholds are behind its gear icon. Values can be shown in Divine, Exalted or Chaos.
 
 ## Data notes
 

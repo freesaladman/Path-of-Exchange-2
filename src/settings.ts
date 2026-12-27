@@ -1,14 +1,14 @@
-export type WindowKey = "1h" | "6h" | "24h" | "7d" | "30d" | "league";
+export type WindowKey = "1h" | "6h" | "24h" | "7d";
 
-export const WINDOW_SECS: Record<Exclude<WindowKey, "league">, number> = {
+export const WINDOW_SECS: Record<WindowKey, number> = {
   "1h": 3600,
   "6h": 6 * 3600,
   "24h": 86_400,
   "7d": 7 * 86_400,
-  "30d": 30 * 86_400,
 };
+export const WINDOWS = Object.keys(WINDOW_SECS) as WindowKey[];
 
-/** Knobs for the Source tab (and the Portfolio tab's best-route column). */
+/** Knobs for the Source tab. */
 export interface SourceSettings {
   /** % lost per trade hop (gold fee, slippage). */
   feePct: number;
@@ -75,7 +75,8 @@ export function parseSettings(raw: string | undefined): UiSettings {
     return {
       ...DEFAULTS,
       league: p.league ?? null,
-      window: p.window ?? DEFAULTS.window,
+      // Also catches windows that no longer exist.
+      window: WINDOWS.includes(p.window!) ? p.window! : DEFAULTS.window,
       alertArbPct: p.alertArbPct ?? DEFAULTS.alertArbPct,
       alertFlipPct: p.alertFlipPct ?? DEFAULTS.alertFlipPct,
       alertMinLiquidityDiv: p.alertMinLiquidityDiv ?? DEFAULTS.alertMinLiquidityDiv,

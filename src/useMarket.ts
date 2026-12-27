@@ -8,9 +8,11 @@ import { rankTrends, type Trend } from "./analytics/trends";
 import { itemLiquidity, valueAll } from "./analytics/valuation";
 import { api, type LeagueInfo } from "./api";
 import { BASES } from "./names";
-import { WINDOW_SECS, type ArbSettings, type FlipSettings, type UiSettings } from "./settings";
+import { WINDOW_SECS, type ArbSettings, type FlipSettings, type UiSettings, type WindowKey } from "./settings";
 
 export interface MarketView {
+  /** League and window the data was loaded for. */
+  scope: string;
   from: number;
   to: number;
   hours: number;
@@ -33,14 +35,15 @@ export interface MarketView {
   trends: Trend[];
 }
 
+export const scopeOf = (league: string | undefined, window: WindowKey) => `${league}|${window}`;
+
 export function windowRange(league: LeagueInfo, s: UiSettings): { from: number; to: number } | null {
   if (league.lastTs == null) return null;
   const to = league.lastTs + 3600;
-  const from = s.window === "league" ? (league.firstTs ?? to - 86_400) : to - WINDOW_SECS[s.window];
-  return { from, to };
+  return { from: to - WINDOW_SECS[s.window], to };
 }
 
-type Raw = Awaited<ReturnType<typeof load>>;
+type Raw = Awaited<ReturnType<typeof load>> & { scope: string };
 
 export function useMarket(league: LeagueInfo | undefined, s: UiSettings, holdings: Record<string, number>) {
   const [raw, setRaw] = useState<Raw | null>(null);
@@ -50,6 +53,7 @@ export function useMarket(league: LeagueInfo | undefined, s: UiSettings, holding
   const name = league?.name;
   const from = range?.from;
   const to = range?.to;
+  const scope = scopeOf(name, s.window);
 
   useEffect(() => {
     if (!name || from == null || to == null) return;
@@ -57,14 +61,14 @@ export function useMarket(league: LeagueInfo | undefined, s: UiSettings, holding
     setLoading(true);
     load(name, from, to)
       .then((r) => {
-        if (live) (setRaw(r), setError(null));
+        if (live) (setRaw({ ...r, scope }), setError(null));
       })
       .catch((e) => live && setError(String(e)))
       .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
-  }, [name, from, to]);
+  }, [name, from, to, scope]);
 
   const heldKey = Object.entries(holdings)
     .sort()
@@ -133,7 +137,7 @@ function analyzeMarket(raw: Raw, arb: ArbSettings, flip: FlipSettings) {
       minProfit: 0.002,
       limit: 20000,
     }),
-    flips: findFlips(market.pairs, values, raw.hours, {
+    flips: findFlips(market.pairs, values, {
       feePct: flip.feePct,
       minLiquidity: flip.minLiquidityDiv,
       minHours: hoursFor(flip.minActivity),
@@ -158,6 +162,7 @@ function withHoldings(core: Core, holdings: Record<string, number>): MarketView 
   const onlyHeld = (m: Map<ItemId, number>) => new Map([...m].filter(([id]) => held.has(id)));
 
   return {
+    scope: raw.scope,
     from: raw.from,
     to: raw.to,
     hours: raw.hours,

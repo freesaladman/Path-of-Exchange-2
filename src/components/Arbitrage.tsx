@@ -1,23 +1,21 @@
 import { useMemo, useState } from "react";
 import type { Cycle } from "../analytics/arbitrage";
 import type { LoopPlan } from "../analytics/reach";
-import { MAX_ROUNDING_LOSS } from "../analytics/orders";
 import { orderText, pct, rateText } from "../format";
 import { nameOf } from "../names";
 import type { MarketView } from "../useMarket";
-import { Money } from "./Money";
 import { ApplyBar, ArbSettingsPanel } from "./Fields";
 import type { ArbSettings } from "../settings";
 import { SearchBox, usePager, useSorted, useTypeToSearch } from "./table";
 
 type Loop = Cycle & { plan: LoopPlan };
-type LoopKey = "profit" | "worst" | "bottleneck" | "hops" | "gain";
+type LoopKey = "profit" | "hops";
 
 export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[]; paged?: boolean }) {
   const { sorted, Th } = useSorted<Loop, LoopKey>(
     cycles,
-    (c, k) => (k === "gain" ? c.plan.gainDiv : k === "hops" ? c.edges.length : k === "profit" ? c.plan.net : k === "worst" ? c.plan.worst : c.bottleneck),
-    { key: "gain", desc: true },
+    (c, k) => (k === "hops" ? c.edges.length : c.plan.net),
+    { key: "profit", desc: true },
   );
   const pager = usePager(sorted.length, paged ? undefined : Infinity);
   if (!cycles.length)
@@ -30,10 +28,7 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
         <tr>
           <Th k="hops" label="Loop" title="Sort by number of trades" />
           <Th k="profit" label="Profit" right />
-          <Th k="worst" label="Range" right title="The loop if every step went one typical swing against you / for you. Sorts by the bad case." />
-          <Th k="bottleneck" label="Bottleneck" right title="Smallest hop volume over the window" />
           <th title="Smallest profitable whole order for this starting item, after fees.">Minimum order</th>
-          <Th k="gain" label="Est. profit" right title="Total across complete orders, capped at 10% of the thinnest market" />
         </tr>
       </thead>
       <tbody>
@@ -60,18 +55,8 @@ export function CycleList({ v, cycles, paged }: { v: MarketView; cycles: Loop[];
                 {c.suspect && <div className="warn">Too good: probably a thin market someone dumped into. Check it in game.</div>}
               </td>
               <td className="r good">{pct(c.plan.net)}</td>
-              <td className="r muted">
-                {pct(c.plan.worst, 0)} … {pct(c.plan.best, 0)}
-              </td>
-              <td className="r">
-                <Money v={v} div={c.bottleneck} />
-              </td>
               <td className="small">
                 {orderText(c.plan.path, c.plan.amounts, name)}
-              </td>
-              <td className="r good">
-                <Money v={v} div={c.plan.gainDiv} />
-                <div className="small muted">{c.plan.mine ? "Yours" : "Market"} &middot; {c.plan.orders.toLocaleString()}&times;</div>
               </td>
             </tr>
           );
@@ -102,12 +87,6 @@ export function Arbitrage({ v, settings, onSettings, pending, busy, onApply }: {
   return (
     <section>
       <ApplyBar pending={pending} busy={busy} onApply={onApply} />
-      <ArbSettingsPanel s={settings} onChange={onSettings} />
-      <p className="muted">
-        Each loop must earn at least one whole unit after fees and lose at most {MAX_ROUNDING_LOSS * 100}% of its expected return to rounding.
-        Profit uses complete orders your stack can fund, or a market estimate if you cannot fund one. Both are capped at 10% of the thinnest market.
-        Pairs priced far off the consensus (fat-finger fills, dumped markets) are dropped. These are leads to check on the exchange, not guaranteed fills.
-      </p>
       <div className="row">
         <SearchBox query={query} setQuery={setQuery} inputRef={ref} placeholder="Filter by item…" count={shown.length} total={v.cycles.length} />
         <label title="Hide loops over 30% profit, which are almost always dumped markets">
@@ -119,6 +98,7 @@ export function Arbitrage({ v, settings, onSettings, pending, busy, onApply }: {
         <label title="Only loops still profitable if every step goes one typical swing against you">
           <input type="checkbox" checked={safeOnly} onChange={(e) => setSafeOnly(e.target.checked)} /> Profitable in the bad case
         </label>
+        <ArbSettingsPanel s={settings} onChange={onSettings} />
       </div>
       <CycleList v={v} cycles={shown} paged />
     </section>

@@ -17,7 +17,6 @@ export interface LoopPlan {
   orders: number;
   net: number;
   worst: number;
-  best: number;
   gainDiv: number;
   mine: boolean;
 }
@@ -35,11 +34,10 @@ export function planLoop(c: Cycle, held: Map<ItemId, number> | null, values: Map
     const edges = [...c.edges.slice(k), ...c.edges.slice(0, k)];
     const order = minimumRoundTrip(edges.map((e) => e.mid * keep), cap, value);
     if (!order || (best && best.gainDiv >= order.gainDiv)) continue;
-    const scenario = (key: "worst" | "best") =>
-      amountsFor(edges.map((e) => e[key] * keep), order.spend)[edges.length] / order.spend - 1;
+    const worst = amountsFor(edges.map((e) => e.worst * keep), order.spend)[edges.length] / order.spend - 1;
     best = {
       ...order, start, path: [start, ...edges.map((e) => e.to)], mine: held !== null,
-      worst: scenario("worst"), best: scenario("best"),
+      worst,
     };
   }
   return best;

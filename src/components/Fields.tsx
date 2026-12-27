@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { ArbSettings, FlipSettings, OverviewSettings, SourceSettings } from "../settings";
 
 /** A "?" badge that shows a plain-English explanation on hover. */
@@ -62,13 +63,36 @@ const hopsField = (value: number, onChange: (n: number) => void, what: string) =
   />
 );
 
-/** A collapsible block of thresholds that belongs to one tab. */
+/** A view's thresholds, behind a gear button. The popover floats so the page doesn't move. */
 function Panel({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation(); // Don't also clear the view's search box.
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
   return (
-    <details className="settings tab-settings">
-      <summary>Settings</summary>
-      <div className="grid">{children}</div>
-    </details>
+    <div className="gear" ref={ref}>
+      <button aria-label="Settings" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" />
+          <circle cx="12" cy="12" r="7" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1" />
+        </svg>
+      </button>
+      {open && <div className="popover">{children}</div>}
+    </div>
   );
 }
 

@@ -44,10 +44,6 @@ export function routesTo(
   return routes.sort((a, b) => b.rate - a.rate);
 }
 
-export function bestRoute(...args: Parameters<typeof routesTo>): Route | null {
-  return routesTo(...args)[0] ?? null;
-}
-
 export function routeMinimum(route: Route, feePct: number) {
   return minimumPurchase(route.edges.map((edge) => edge.mid * (1 - feePct / 100)));
 }
@@ -55,18 +51,6 @@ export function routeMinimum(route: Route, feePct: number) {
 export function purchaseRoute(route: Route, feePct: number, held: number, want = Infinity) {
   const order = wholePurchase(route.edges.map((edge) => edge.mid * (1 - feePct / 100)), held, want);
   return order && { ...order, route };
-}
-
-export function bestConversion(
-  market: Market, values: Map<ItemId, number>, from: ItemId, to: ItemId, o: RouteOptions, held: number,
-) {
-  let best: ReturnType<typeof purchaseRoute> = null;
-  for (const route of routesTo(market, values, from, to, o)) {
-    const order = purchaseRoute(route, o.feePct, held);
-    if (!order) continue;
-    if (!best || order.units > best.units || (order.units === best.units && order.spend < best.spend)) best = order;
-  }
-  return best;
 }
 
 export interface HoldingValue {
